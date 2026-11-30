@@ -70,8 +70,11 @@ class TestNegotiatedAmountReachesTheServer:
         assert "accepted_amount" in inspect.getsource(router.accept_offer)
 
     def test_backend_clamps_to_the_engine_ceiling(self):
+        # Since Nov 2026 the clamp is the improved-offer cap (10% above the
+        # opening offer, never above the ceiling); its figures are tested in
+        # test_rejection_options.py.
         src = inspect.getsource(router.accept_offer)
-        assert "acquisition_ceiling" in src and "min(" in src
+        assert "acquisition_ceiling=vs.acquisition_ceiling" in src and "clamp_accepted_amount(" in src
 
     def test_backend_returns_what_it_stored(self):
         assert "final_offer=float(vs.final_offer or 0)" in inspect.getsource(router.accept_offer)

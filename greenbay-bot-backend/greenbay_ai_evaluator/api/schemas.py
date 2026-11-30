@@ -431,11 +431,15 @@ class RejectionChoiceRequest(BaseModel):
     option: str = Field(
         ...,
         max_length=1,
-        description="A (consignment), B (10/90 split), or C (talk to team)",
+        description="A (list on GreenBay at my price), B (10/90 split), or C (talk to team)",
     )
     customer_asking_price: float | None = Field(
         None, ge=0, le=50_000_000,
-        description="Customer's desired price (for consignment option A)",
+        description="The price the customer said they had in mind, if they gave one",
+    )
+    improved_offer: float | None = Field(
+        None, ge=0, le=50_000_000,
+        description="The improved offer the customer was shown, if any (for the team's information)",
     )
 
     @field_validator("option", mode="before")
