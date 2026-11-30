@@ -889,3 +889,32 @@ class TestCategoriesWithoutPurchaseHistory:
             result = self._result(category)
             assert "category_without_evidence" not in result.guardrails_fired, category
             assert result.decision != "review", category
+
+
+class TestPremiumItemsGoToAPerson:
+    """The dearest purchased item cost about 107,000 new. Above 100,000 the
+    figure is an extrapolation (a 128,000 washer priced at 36,000)."""
+
+    def _result(self, new_price, category="washing_machine"):
+        from greenbay_ai_evaluator.engine.offer_engine import PricingPolicyData, compute_valuation
+        policy = PricingPolicyData(category=category, margin_pct=0.15, max_offer_pct=0.70,
+                                   walkaway_pct=0.45, brand_premium_json={}, condition_multiplier_json={})
+        return compute_valuation(
+            category=category, brand="LG", model="F4U9BDP2EE", age_years=1.0, condition_grade="B",
+            condition_score=75.0, defects=[], seller_asking_price=None, image_quality_score=85.0,
+            risk_score=20.0, comparables=[], pricing_policy=policy, retail_price=float(new_price),
+            price_verification={"reconciled_price": new_price, "internet_new_price": new_price,
+                                "new_price_verified": True, "num_real_sources": 2,
+                                "num_sources": 2, "sources": []},
+        )
+
+    def test_an_item_over_the_limit_is_priced_by_a_person_with_a_guide_figure(self):
+        result = self._result(128_000)
+        assert result.decision == "review"
+        assert "premium_item" in result.guardrails_fired
+        assert result.indicative_offer and result.indicative_offer > 0
+
+    def test_an_item_under_the_limit_is_not_caught_by_this_rule(self):
+        result = self._result(60_000)
+        assert "premium_item" not in result.guardrails_fired
+        assert result.decision != "review"

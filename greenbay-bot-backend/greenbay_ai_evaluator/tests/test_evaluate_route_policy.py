@@ -52,6 +52,9 @@ class TestEvaluateRoute:
 
     def test_over_the_auto_offer_limit_goes_to_a_person(self, db, kenya, monkeypatch):  # noqa: F811
         monkeypatch.setattr(router, "search_internet_price", _internet(215_000, vp.PRICE_AGREE))
+        # This test is about the limit on the OFFER; lift the separate limit on
+        # the item's new price (tested in TestPremiumItemsGoToAPerson).
+        monkeypatch.setattr(vp, "AUTO_OFFER_MAX_NEW_PRICE_KES", 1_000_000.0)
         out = router.evaluate_trade_in(market_req("KE", age_years=0.5), db)
         assert out.opening_offer > 40_000 and out.decision == "review"
         monkeypatch.setenv("AUTO_OFFER_MAX_KES", "90000")

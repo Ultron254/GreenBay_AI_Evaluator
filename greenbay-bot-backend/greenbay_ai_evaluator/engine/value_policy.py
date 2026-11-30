@@ -148,6 +148,12 @@ ROUND_TIER_KES: float = 5000.0      # rounding: 500 from here upward, 100 below
 DEFAULT_AUTO_OFFER_MAX_KES: float = 40000.0   # GreenBay has never paid more than 38,000 for one item
 UNCERTAIN_PRICE_REVIEW_KES: float = 15000.0   # a flagged new price goes to a person above this offer
 MAX_AUTO_AGE_YEARS: float = 5.0     # seven human prices exist over 3 years, none over 5
+# The dearest item GreenBay has a purchase for cost about 107,000 new (one item;
+# nine in ten were under 62,000). Above this the formula's figure is an
+# extrapolation: a 128,000 washing machine came out at 36,000, half of what the
+# old engine quoted, with nothing bought to say which is right. A person decides.
+AUTO_OFFER_MAX_NEW_PRICE_KES: float = 100000.0
+
 # Categories GreenBay has bought often enough to check the formula against
 # (63 purchases: fridges, TVs, washing machines, cookers, microwaves). Anything
 # else is priced by a person: the replay had the engine quoting 24,000 to 26,500

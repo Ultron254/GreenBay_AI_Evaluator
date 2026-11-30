@@ -952,6 +952,7 @@ def compute_valuation(
     # -- STEP 8: who decides -------------------------------------------------
     auto_limit = cfg.auto_offer_max_kes * scale
     uncertain_limit = vp.UNCERTAIN_PRICE_REVIEW_KES * scale
+    premium_limit = vp.AUTO_OFFER_MAX_NEW_PRICE_KES * scale
     fault_found = bool(faults) or grade_upper == "D"
     if not anchor_verified:
         if retail_price_is_guess:
@@ -1016,6 +1017,12 @@ def compute_valuation(
             f"the figure is over the {money(auto_limit)} limit for offers made without a person"
         )
         guardrails_fired.append("auto_offer_limit")
+    if new_price > premium_limit:
+        reasons.append(
+            f"the item costs over {money(premium_limit)} new, dearer than anything GreenBay "
+            f"has a purchase for, so a person sets the price"
+        )
+        guardrails_fired.append("premium_item")
 
     # A faulty item is not worth its working value. Staff see the guide figure
     # (white goods about half, TVs about a quarter), never the working one.
