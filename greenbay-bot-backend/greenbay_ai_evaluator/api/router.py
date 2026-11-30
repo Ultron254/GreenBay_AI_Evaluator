@@ -26,6 +26,7 @@ from greenbay_ai_evaluator.api.security import (
     verify_admin_key,
     verify_readonly_or_admin_key,
 )
+from greenbay_ai_evaluator.api.staff_auth import Staff, staff_or_none
 from greenbay_ai_evaluator.api.schemas import (
     AcceptOfferResponse,
     CounterRequest,
@@ -4654,7 +4655,7 @@ def get_inventory_stats(db: Session = Depends(get_db)):
 def get_session_detail(
     session_id: str,
     db: Session = Depends(get_db),
-    staff: bool = Depends(presented_is_admin_key),
+    staff: Staff | None = Depends(staff_or_none),
 ):
     """Retrieve a valuation session with its negotiation rounds and ledger.
 
@@ -4662,12 +4663,13 @@ def get_session_detail(
     So an evaluation that went to a person comes back WITHOUT the engine's
     guide figure (the money fields are null, the rounds and ledger are empty,
     the reason is the plain customer message). Staff read the full record with
-    the admin key in the X-Admin-Key header, or on the evaluations page.
+    a staff session or the admin key in the X-Admin-Key header, or on the
+    evaluations page.
     """
     vs = db.query(ValuationSession).filter(ValuationSession.id == session_id).first()
     if not vs:
         raise HTTPException(status_code=404, detail=f"Valuation session '{session_id}' not found.")
-    if staff is not True and not outcome_service.engine_figure_was_shown(db, vs):
+    if not isinstance(staff, Staff) and not outcome_service.engine_figure_was_shown(db, vs):
         return SessionDetailResponse(
             session_id=vs.id,
             trade_in_session_id=vs.trade_in_session_id,

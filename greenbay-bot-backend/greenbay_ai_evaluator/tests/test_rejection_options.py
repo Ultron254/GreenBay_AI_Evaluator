@@ -742,14 +742,16 @@ class TestStaffRoutesNeedTheAdminKey:
         r = getattr(client, method)(path, headers={"X-Admin-Key": "greenbay-admin-2026"}, **kwargs)
         assert r.status_code == 503
 
-    def test_every_staff_route_declares_the_admin_gate(self):
+    def test_every_staff_route_declares_the_staff_gate(self):
+        # 30 Nov 2026: staff sign in with Google. The gate is verify_staff: the
+        # admin key OR a staff session (the three tests above still hold for keys).
         from greenbay_ai_evaluator.api.listing_router import listing_router
-        from greenbay_ai_evaluator.api.security import verify_admin_key
+        from greenbay_ai_evaluator.api.staff_auth import verify_staff
 
         staff = [r for r in listing_router.routes if "/admin/" in r.path]
         assert len(staff) == 3
         for route in staff:
-            assert verify_admin_key in [d.call for d in route.dependant.dependencies], route.path
+            assert verify_staff in [d.call for d in route.dependant.dependencies], route.path
 
     def test_the_customer_route_is_not_shadowed_by_the_session_wildcard(self):
         src = (BACKEND / "app" / "main.py").read_text(encoding="utf-8")

@@ -8,13 +8,15 @@ Mounted under /tradein (app/main.py), before the evaluator router:
        patches the same Airtable fields the rejection route patches, and
        emails that market's vendor managers.
 
-  GET  /tradein/admin/listing-requests            admin key
-  GET  /tradein/admin/listing-requests/due        admin key
-  POST /tradein/admin/listing-requests/{reference}/check-in   admin key
+  GET  /tradein/admin/listing-requests            staff
+  GET  /tradein/admin/listing-requests/due        staff
+  POST /tradein/admin/listing-requests/{reference}/check-in   staff
 
 The three staff routes carry customers' names and phone numbers, so all of
-them need the admin key (X-Admin-Key header or ?key=), never the read-only
-key: the same choice as /tradein/pickup-requests.
+them need a staff session (Google sign-in on the evaluations page) or the
+admin key (X-Admin-Key header or ?key=), never the read-only key: the same
+choice as /tradein/pickup-requests. A signed-in person's check-in is recorded
+under their own email; with the admin key, ``staff_name`` says who it was.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.database.db import get_db
 from greenbay_ai_evaluator.api.schemas import PHONE_ERROR_MESSAGE, _strip_tags, normalise_phone
-from greenbay_ai_evaluator.api.security import verify_admin_key
+from greenbay_ai_evaluator.api.staff_auth import Staff, operator, verify_staff
 from greenbay_ai_evaluator.models.evaluator_models import ValuationSession
 from greenbay_ai_evaluator.services import listing_request_service as listings
 
@@ -108,7 +110,10 @@ class CheckInIn(BaseModel):
         ..., max_length=30,
         description="still_available | price_changed | no_answer | sold_on_greenbay | sold_elsewhere | withdrawn",
     )
-    staff_name: str = Field(..., min_length=2, max_length=100, description="Who made the check-in")
+    staff_name: str | None = Field(
+        None, max_length=100,
+        description="Who made the check-in. Required with the admin key; ignored for a signed-in person",
+    )
     note: str | None = Field(None, max_length=1000)
     new_price: float | None = Field(None, gt=0, le=50_000_000, description="Required for price_changed")
 
@@ -245,7 +250,7 @@ def list_listing_requests(
     include_test: bool = False,
     limit: int = 200,
     db: Session = Depends(get_db),
-    _: bool = Depends(verify_admin_key),
+    staff: Staff = Depends(verify_staff),
 ):
     """Listing requests, newest first. status: open (default), sold,
     sold_elsewhere, withdrawn, stale or all. Test records are left out unless
@@ -265,7 +270,7 @@ def listing_requests_due(
     include_test: bool = False,
     limit: int = 500,
     db: Session = Depends(get_db),
-    _: bool = Depends(verify_admin_key),
+    staff: Staff = Depends(verify_staff),
 ):
     """Open listings whose weekly check-in is due now, most overdue first."""
     now = datetime.now(timezone.utc)
@@ -285,10 +290,11 @@ def record_listing_checkin(
     reference: str,
     body: CheckInIn,
     db: Session = Depends(get_db),
-    _: bool = Depends(verify_admin_key),
+    staff: Staff = Depends(verify_staff),
 ):
     """Record what a weekly check-in found. An outcome that keeps the listing
     open moves the next check-in 7 days on; one that ends it closes it."""
+    body.staff_name = operator(staff, body.staff_name, "staff_name")
     listing = listings.get_by_reference(db, reference)
     if listing is None:
         raise HTTPException(404, "Listing request not found")

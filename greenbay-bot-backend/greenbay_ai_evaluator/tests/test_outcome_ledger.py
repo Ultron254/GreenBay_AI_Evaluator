@@ -859,15 +859,21 @@ class TestCustomerDecision:
 # staff side
 # ---------------------------------------------------------------------------
 def _gates(route) -> set:
-    return {d.call for d in route.dependant.dependencies if d.call is verify_admin_key}
+    from greenbay_ai_evaluator.api.staff_auth import verify_staff
+
+    return {d.call for d in route.dependant.dependencies if d.call in (verify_admin_key, verify_staff)}
 
 
 class TestStaffRoutes:
-    def test_every_ops_route_needs_the_admin_key(self):
+    def test_every_ops_route_needs_a_staff_session_or_the_admin_key(self):
+        # 30 Nov 2026: staff sign in with Google. The gate is verify_staff: the
+        # admin key OR a staff session, never the read-only key (test_keys below).
+        from greenbay_ai_evaluator.api.staff_auth import verify_staff
+
         routes = outcome_router.outcome_admin_router.routes
         assert len(routes) == 7
         for r in routes:
-            assert _gates(r) == {verify_admin_key}, r.path
+            assert _gates(r) == {verify_staff}, r.path
             assert r.path.startswith("/admin/outcomes/"), r.path
 
     def test_keys(self, ops, db, kenya):  # noqa: F811
@@ -1307,7 +1313,10 @@ class TestOpsPage:
     def test_page_is_private_and_strict(self):
         assert 'name="robots" content="noindex, nofollow"' in self.html
         csp = re.search(r'Content-Security-Policy" content="([^"]+)"', self.html).group(1)
-        assert "script-src 'self';" in csp and "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
+        # 30 Nov 2026: staff sign in with Google, so the page may also load
+        # Google's sign-in script, and nothing wider (tests/test_staff_sign_in.py).
+        assert "script-src 'self' https://accounts.google.com/gsi/client;" in csp
+        assert "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
         assert "<script>" not in self.html  # no inline script at all
         assert 'name="viewport"' in self.html
 

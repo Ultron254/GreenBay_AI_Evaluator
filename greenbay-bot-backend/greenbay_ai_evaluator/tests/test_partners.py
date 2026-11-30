@@ -762,13 +762,20 @@ _READONLY = "readonly-key-for-tests-9876543210"
 
 
 def _gates(route) -> set:
-    return {d.call for d in route.dependant.dependencies if d.call in (verify_admin_key, verify_readonly_or_admin_key)}
+    from greenbay_ai_evaluator.api.staff_auth import verify_staff
+
+    return {d.call for d in route.dependant.dependencies
+            if d.call in (verify_admin_key, verify_readonly_or_admin_key, verify_staff)}
 
 
 class TestKeyWiring:
-    def test_every_ops_route_is_admin_only(self):
+    def test_every_ops_route_needs_a_staff_session_or_the_admin_key(self):
+        # 30 Nov 2026: staff sign in with Google. The gate is verify_staff: the
+        # admin key OR a staff session, never the read-only key.
+        from greenbay_ai_evaluator.api.staff_auth import verify_staff
+
         for r in data_api.partner_admin_router.routes:
-            assert _gates(r) == {verify_admin_key}, r.path
+            assert _gates(r) == {verify_staff}, r.path
 
     def test_portal_routes_are_get_and_readonly(self):
         for r in data_api.partner_portal_router.routes:
@@ -1027,7 +1034,10 @@ class TestOpsPage:
         html = (_FRONTEND / "partners-ops.html").read_text(encoding="utf-8")
         assert 'name="robots" content="noindex, nofollow"' in html
         csp = _re.search(r'Content-Security-Policy" content="([^"]+)"', html).group(1)
-        assert "script-src 'self';" in csp and "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
+        # 30 Nov 2026: staff sign in with Google, so the page may also load
+        # Google's sign-in script, and nothing wider (tests/test_staff_sign_in.py).
+        assert "script-src 'self' https://accounts.google.com/gsi/client;" in csp
+        assert "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
         assert "<script>" not in html  # no inline script at all
 
     def test_every_action_sends_a_name(self):

@@ -10,10 +10,12 @@ Two routers, two keys, nothing shared:
   names). The credit lookup query travels in the X-Lookup-Query header, never
   in a URL, so a phone number never reaches an access log.
 
-* ``partner_admin_router``   admin key only. GreenBay's own work: the
-  all-partner overview, inspection and credit approvals, recording a
-  redemption (CX), cancelling, settlement per partner, leads waiting for a
-  person. Every write names the person doing it; the ledger refuses one
+* ``partner_admin_router``   a staff session (Google sign-in) or the admin
+  key. GreenBay's own work: the all-partner overview, inspection and credit
+  approvals, recording a redemption (CX), cancelling, settlement per partner,
+  leads waiting for a person. Every write names the person doing it: a
+  signed-in person is recorded by their own email, whatever the page sent; a
+  caller with the admin key must send ``actor``. The ledger refuses a write
   without a name and keeps it in the audit trail.
 """
 
@@ -30,7 +32,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.database.db import get_db
-from greenbay_ai_evaluator.api.security import verify_admin_key, verify_readonly_or_admin_key
+from greenbay_ai_evaluator.api.security import verify_readonly_or_admin_key
+from greenbay_ai_evaluator.api.staff_auth import Staff, operator, verify_staff
 from greenbay_ai_evaluator.models.evaluator_models import ValuationSession
 from greenbay_ai_evaluator.models.partner_models import PartnerCredit
 from greenbay_ai_evaluator.partners import ledger, notify, reports, rules
@@ -130,11 +133,14 @@ def portal_qr(slug: str, days: int = Query(90, ge=1, le=3650), db: Session = Dep
 
 
 # ===========================================================================
-# GreenBay internal (admin key)
+# GreenBay internal (a staff session or the admin key)
 # ===========================================================================
 class _Action(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    actor: str = Field(..., min_length=2, max_length=100, description="Who is doing this")
+    actor: str | None = Field(
+        None, max_length=100,
+        description="Who is doing this. Required with the admin key; ignored for a signed-in person",
+    )
     note: str | None = Field(None, max_length=1000)
 
 
@@ -202,7 +208,7 @@ def _run(db: Session, fn, *args, **kwargs):
 
 @partner_admin_router.get("/partners/admin/overview")
 def admin_overview(days: int = Query(30, ge=1, le=3650), db: Session = Depends(get_db),
-                   _: bool = Depends(verify_admin_key)):
+                   staff: Staff = Depends(verify_staff)):
     ledger.expire_due(db)
     db.commit()
     out = []
@@ -221,7 +227,7 @@ def admin_overview(days: int = Query(30, ge=1, le=3650), db: Session = Depends(g
 def admin_credits(partner: str = Query("", max_length=40), status: str = Query("", max_length=200),
                   limit: int = Query(200, ge=1, le=1000),
                   x_lookup_query: str = Header("", alias="X-Lookup-Query", max_length=60),
-                  db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+                  db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
     """Search (code, reference or phone) travels in X-Lookup-Query, not the URL."""
     pid = _partner(partner).slug if partner else None
     statuses = [s.strip() for s in status.split(",") if s.strip()] or None
@@ -231,13 +237,14 @@ def admin_credits(partner: str = Query("", max_length=40), status: str = Query("
 
 
 @partner_admin_router.get("/partners/admin/credits/{credit_id}")
-def admin_credit_detail(credit_id: str, db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+def admin_credit_detail(credit_id: str, db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
     return _admin_credit(_credit(db, credit_id), history=True, db=db)
 
 
 @partner_admin_router.post("/partners/admin/credits/{credit_id}/start-validation")
 def admin_start_validation(credit_id: str, body: StartValidation, db: Session = Depends(get_db),
-                           _: bool = Depends(verify_admin_key)):
+                           staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     c = _credit(db, credit_id)
     _run(db, ledger.start_validation, db, c, method=body.method, actor=body.actor, note=body.note)
     notify.notify("needs_validation", c, actor=body.actor)
@@ -246,7 +253,8 @@ def admin_start_validation(credit_id: str, body: StartValidation, db: Session = 
 
 @partner_admin_router.post("/partners/admin/credits/{credit_id}/validate")
 def admin_validate(credit_id: str, body: Validate, db: Session = Depends(get_db),
-                   _: bool = Depends(verify_admin_key)):
+                   staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     c = _credit(db, credit_id)
     _run(db, ledger.validate, db, c, actor=body.actor, agreed_amount=body.agreed_amount, note=body.note)
     # Outcome ledger: mirror the inspection result. Never raises.
@@ -256,7 +264,8 @@ def admin_validate(credit_id: str, body: Validate, db: Session = Depends(get_db)
 
 @partner_admin_router.post("/partners/admin/credits/{credit_id}/fail-inspection")
 def admin_fail_inspection(credit_id: str, body: _Action, db: Session = Depends(get_db),
-                          _: bool = Depends(verify_admin_key)):
+                          staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     c = _credit(db, credit_id)
     _run(db, ledger.reject_inspection, db, c, actor=body.actor, note=body.note)
     # Outcome ledger: mirror the inspection result. Never raises.
@@ -265,7 +274,8 @@ def admin_fail_inspection(credit_id: str, body: _Action, db: Session = Depends(g
 
 
 @partner_admin_router.post("/partners/admin/credits/{credit_id}/issue")
-def admin_issue(credit_id: str, body: _Action, db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+def admin_issue(credit_id: str, body: _Action, db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     c = _credit(db, credit_id)
     _run(db, ledger.issue, db, c, actor=body.actor)
     notify.notify("credit_issued", c, actor=body.actor)
@@ -273,14 +283,16 @@ def admin_issue(credit_id: str, body: _Action, db: Session = Depends(get_db), _:
 
 
 @partner_admin_router.post("/partners/admin/credits/{credit_id}/cancel")
-def admin_cancel(credit_id: str, body: _Action, db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+def admin_cancel(credit_id: str, body: _Action, db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     c = _credit(db, credit_id)
     _run(db, ledger.cancel, db, c, actor=body.actor, note=body.note)
     return _admin_credit(c, history=True, db=db)
 
 
 @partner_admin_router.post("/partners/admin/redeem")
-def admin_redeem(body: Redeem, db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+def admin_redeem(body: Redeem, db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     cfg = _partner(body.partner)
     c = _run(db, ledger.redeem, db, partner_id=cfg.slug, voucher_code=body.voucher_code,
              amount=body.amount, actor=body.actor, note=body.note)
@@ -290,7 +302,7 @@ def admin_redeem(body: Redeem, db: Session = Depends(get_db), _: bool = Depends(
 
 @partner_admin_router.get("/partners/admin/review-leads")
 def admin_review_leads(partner: str = Query("", max_length=40), days: int = Query(90, ge=1, le=3650),
-                       db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+                       db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
     pid = _partner(partner).slug if partner else None
     out = []
     for vs, _c in reports.leads(db, pid, days=days, only_review=True):
@@ -307,7 +319,8 @@ def admin_review_leads(partner: str = Query("", max_length=40), days: int = Quer
 
 @partner_admin_router.post("/partners/admin/review-leads/{session_id}/offer")
 def admin_offer_from_review(session_id: str, body: FromReview, db: Session = Depends(get_db),
-                            _: bool = Depends(verify_admin_key)):
+                            staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     """A person priced a review-routed partner lead and the customer agreed on
     the phone: open the credit at that figure, already accepted."""
     vs = db.query(ValuationSession).filter(ValuationSession.id == session_id).first()
@@ -353,7 +366,7 @@ def _period(month: str | None, start: str | None, end: str | None) -> tuple[date
 def admin_settlement(partner: str = Query(..., max_length=40), month: str = Query("", max_length=7),
                      start: str = Query("", alias="from", max_length=10), end: str = Query("", alias="to", max_length=10),
                      format: str = Query("json", pattern="^(json|csv)$"),
-                     db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+                     db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
     cfg = _partner(partner)
     a, b = _period(month or None, start or None, end or None)
     ledger.expire_due(db, partner_id=cfg.slug)
@@ -380,7 +393,7 @@ def admin_settlement(partner: str = Query(..., max_length=40), month: str = Quer
 
 
 @partner_admin_router.get("/partners/admin/partners")
-def admin_partner_list(_: bool = Depends(verify_admin_key)):
+def admin_partner_list(staff: Staff = Depends(verify_staff)):
     return {"items": [{"slug": c.slug, "name": c.name, "path": c.path, "currency": c.currency,
                        "expiry_days": c.credit.expiry_days} for c in all_partners()]}
 
@@ -390,7 +403,7 @@ def admin_partner_list(_: bool = Depends(verify_admin_key)):
 # ---------------------------------------------------------------------------
 class NewQr(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    actor: str = Field(..., min_length=2, max_length=100)
+    actor: str | None = Field(None, max_length=100)
     partner: str = Field(..., max_length=40)
     channel: str = Field(..., max_length=20, description="shop | website | social | print | staff | event")
     shop: str | None = Field(None, max_length=60, description="Shop name, for shop stickers")
@@ -413,13 +426,14 @@ def _qr_rows(db: Session, cfg: PartnerConfig, days: int) -> list[dict[str, Any]]
 
 @partner_admin_router.get("/partners/admin/qr")
 def admin_qr_list(partner: str = Query("", max_length=40), days: int = Query(90, ge=1, le=3650),
-                  db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+                  db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
     cfgs = [_partner(partner)] if partner else all_partners()
     return {"items": [row for cfg in cfgs for row in _qr_rows(db, cfg, days)]}
 
 
 @partner_admin_router.post("/partners/admin/qr")
-def admin_qr_create(body: NewQr, db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+def admin_qr_create(body: NewQr, db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     from greenbay_ai_evaluator.models.partner_models import PartnerQrCode
     from greenbay_ai_evaluator.partners import qr
 
@@ -443,7 +457,8 @@ def admin_qr_create(body: NewQr, db: Session = Depends(get_db), _: bool = Depend
 
 
 @partner_admin_router.post("/partners/admin/qr/{code}/deactivate")
-def admin_qr_deactivate(code: str, body: _Action, db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+def admin_qr_deactivate(code: str, body: _Action, db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     from greenbay_ai_evaluator.models.partner_models import PartnerQrCode
 
     row = db.query(PartnerQrCode).filter(PartnerQrCode.code == code.upper()).first()
@@ -466,7 +481,7 @@ def _codes_for(db: Session, cfg: PartnerConfig, codes: str) -> list[dict[str, An
 
 
 @partner_admin_router.get("/partners/admin/qr/{code}/svg")
-def admin_qr_svg(code: str, db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+def admin_qr_svg(code: str, db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
     from greenbay_ai_evaluator.partners import qr
     from greenbay_ai_evaluator.partners.service import lookup_code
 
@@ -482,7 +497,7 @@ def admin_qr_svg(code: str, db: Session = Depends(get_db), _: bool = Depends(ver
 @partner_admin_router.get("/partners/admin/qr-sheet")
 def admin_qr_sheet(partner: str = Query(..., max_length=40), codes: str = Query("", max_length=1000),
                    format: str = Query("pdf", pattern="^(pdf|svg)$"),
-                   db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+                   db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
     from greenbay_ai_evaluator.partners import qr
 
     cfg = _partner(partner)

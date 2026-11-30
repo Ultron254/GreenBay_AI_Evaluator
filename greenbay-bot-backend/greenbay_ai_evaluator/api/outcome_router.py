@@ -12,11 +12,13 @@ Two routers, nothing shared:
   on events per visit, and nothing is ever returned. Like the partner "start"
   ping it sits behind nginx's per-IP limit on /tradein/.
 
-* ``outcome_admin_router``   admin key only. GreenBay staff record what
-  happened next (team price, inspection, purchase, refurbishment and resale)
-  and read the queue, one evaluation's timeline and the engine versus team
-  summary. Every write names the person doing it; the name is stored with
-  the event.
+* ``outcome_admin_router``   a staff session (Google sign-in) or the admin
+  key. GreenBay staff record what happened next (team price, inspection,
+  purchase, refurbishment and resale) and read the queue, one evaluation's
+  timeline and the engine versus team summary. Every write names the person
+  doing it: a signed-in person is recorded by their own email, whatever the
+  page sent; a caller with the admin key must send ``actor``. The name is
+  stored with the event.
 
 Event body (every field but ``type`` is optional unless noted):
 
@@ -65,7 +67,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.database.db import get_db
-from greenbay_ai_evaluator.api.security import verify_admin_key
+from greenbay_ai_evaluator.api.staff_auth import Staff, operator, verify_staff
 from greenbay_ai_evaluator.config import CURRENCY_CONFIG
 from greenbay_ai_evaluator.models.outcome_models import OfferEvent
 from greenbay_ai_evaluator.services import outcome_service
@@ -187,11 +189,15 @@ def tradein_event(body: dict = Depends(_event_payload), db: Session = Depends(ge
 
 
 # ===========================================================================
-# GreenBay staff (admin key). Every write carries the operator's name.
+# GreenBay staff (a staff session or the admin key). Every write carries the
+# operator's name: the session's email, or ``actor`` with the admin key.
 # ===========================================================================
 class _Action(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    actor: str = Field(..., min_length=2, max_length=100, description="Who is doing this")
+    actor: str | None = Field(
+        None, max_length=100,
+        description="Who is doing this. Required with the admin key; ignored for a signed-in person",
+    )
     note: str | None = Field(None, max_length=1000)
 
 
@@ -260,7 +266,7 @@ def _photo_links(db: Session, session_id: str) -> list[str]:
 @outcome_admin_router.get("/admin/outcomes/queue")
 def admin_outcome_queue(view: str = Query("awaiting", max_length=20), days: int = Query(30, ge=1, le=3650),
                         limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db),
-                        _: bool = Depends(verify_admin_key)):
+                        staff: Staff = Depends(verify_staff)):
     """Recent evaluations awaiting a team price or a customer decision."""
     try:
         # Offers nobody answered within 48 hours are labelled before listing.
@@ -281,28 +287,30 @@ def admin_outcome_queue(view: str = Query("awaiting", max_length=20), days: int 
 
 @outcome_admin_router.get("/admin/outcomes/summary")
 def admin_outcome_summary(days: int = Query(90, ge=1, le=3650), country: str = Query("KE", max_length=5),
-                          db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+                          db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
     """Engine versus team: decisions, and the engine and shadow offers against
     the team price and the purchase price, by category and by week."""
     return outcome_service.summary(db, days=days, country=country)
 
 
 @outcome_admin_router.get("/admin/outcomes/{session_id}")
-def admin_outcome_timeline(session_id: str, db: Session = Depends(get_db), _: bool = Depends(verify_admin_key)):
+def admin_outcome_timeline(session_id: str, db: Session = Depends(get_db), staff: Staff = Depends(verify_staff)):
     """One evaluation: offer-time snapshot, events in order, outcome so far."""
     return _timeline(db, session_id)
 
 
 @outcome_admin_router.post("/admin/outcomes/{session_id}/team-price")
 def admin_team_price(session_id: str, body: TeamPrice, db: Session = Depends(get_db),
-                     _: bool = Depends(verify_admin_key)):
+                     staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     _run(db, outcome_service.record_team_price, db, session_id, price=body.price, actor=body.actor, note=body.note)
     return _timeline(db, session_id)
 
 
 @outcome_admin_router.post("/admin/outcomes/{session_id}/inspection")
 def admin_inspection(session_id: str, body: Inspection, db: Session = Depends(get_db),
-                     _: bool = Depends(verify_admin_key)):
+                     staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     _run(db, outcome_service.record_inspection, db, session_id, result=body.result, actor=body.actor,
          grade=body.grade, working=body.working, defects=body.defects, model_confirmed=body.model_confirmed,
          final_price=body.final_price, note=body.note)
@@ -311,7 +319,8 @@ def admin_inspection(session_id: str, body: Inspection, db: Session = Depends(ge
 
 @outcome_admin_router.post("/admin/outcomes/{session_id}/purchase")
 def admin_purchase(session_id: str, body: Purchase, db: Session = Depends(get_db),
-                   _: bool = Depends(verify_admin_key)):
+                   staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     _run(db, outcome_service.record_purchase, db, session_id, price=body.price, actor=body.actor,
          purchased_on=body.purchased_on, stock_serial=body.stock_serial, note=body.note)
     return _timeline(db, session_id)
@@ -319,7 +328,8 @@ def admin_purchase(session_id: str, body: Purchase, db: Session = Depends(get_db
 
 @outcome_admin_router.post("/admin/outcomes/{session_id}/resale")
 def admin_resale(session_id: str, body: Resale, db: Session = Depends(get_db),
-                 _: bool = Depends(verify_admin_key)):
+                 staff: Staff = Depends(verify_staff)):
+    body.actor = operator(staff, body.actor)
     _run(db, outcome_service.record_resale, db, session_id, actor=body.actor, refurb_cost=body.refurb_cost,
          list_price=body.list_price, sold_price=body.sold_price, sold_on=body.sold_on, note=body.note)
     return _timeline(db, session_id)

@@ -117,6 +117,14 @@ class Settings(BaseSettings):
     
     # Security
     secret_key: str = Field(default="", env="SECRET_KEY", repr=False)
+    # Staff sign-in with Google on the two staff pages (30 Nov 2026). Read
+    # through greenbay_ai_evaluator/api/staff_auth.py, where the rules are.
+    # The client ID is public by design (it is printed in the sign-in page).
+    # Empty: Google sign-in is off and the pages ask for the admin key.
+    # Sessions are signed with SECRET_KEY above, which has no default: without
+    # a private one of 32 characters or more, sign-in is refused.
+    google_oauth_client_id: str = Field(default="", env="GOOGLE_OAUTH_CLIENT_ID")
+    staff_email_domains: str = Field(default="greenbay.market", env="STAFF_EMAIL_DOMAINS")
     algorithm: str = Field(default="HS256", env="ALGORITHM")
     access_token_expire_minutes: int = Field(default=30, env="ACCESS_TOKEN_EXPIRE_MINUTES")
     
