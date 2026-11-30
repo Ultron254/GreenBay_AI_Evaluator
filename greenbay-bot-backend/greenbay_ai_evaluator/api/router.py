@@ -105,6 +105,8 @@ from greenbay_ai_evaluator.services.airtable_service import (
 )
 
 from greenbay_ai_evaluator.partners import service as partner_service
+# Outcome ledger (v6.5): offer-time snapshot, shadow offer, customer decisions.
+from greenbay_ai_evaluator.services import outcome_service
 
 evaluator_router = APIRouter()
 
@@ -2138,6 +2140,7 @@ def _pulse_airtable_fields(vs: ValuationSession) -> dict[str, Any]:
         if value:
             out[column] = str(value)
     out.update(partner_service.airtable_fields(vs))
+    out.update(outcome_service.airtable_fields(vs))  # OUTCOME LEDGER: Engine Version column
     return out
 
 
@@ -2465,6 +2468,7 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
     """Create a deterministic valuation for a trade-in submission."""
     eval_s3_keys: list[str] = []
     s3_configured_for_airtable = False
+    timer = outcome_service.StageTimer()  # OUTCOME LEDGER: wall-clock time per stage
     try:
         # 0. Partner site (/mika, /vision-plus): is this item accepted there,
         # and where did the lead come from? Refuses with 422 before pricing.
@@ -2511,6 +2515,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 sources_breakdown={"historical": 0, "shopify": 0, "expert": 0},
             )
 
+        timer.lap("setup")  # OUTCOME LEDGER timing
+
         # 3b. Run vision analysis if photos were submitted
         vision_result = None
         vision_unavailable = False
@@ -2554,6 +2560,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 vision_unavailable = True
                 vision_unavailable_reason = str(ve)[:200]
 
+        timer.lap("vision")  # OUTCOME LEDGER timing
+
         # 3b-ii. Vertex AI (Gemini) secondary evaluation — advisory only.
         # Runs in a separate thread with its own event loop, matches the vision
         # analysis pattern above. Never blocks; any failure is logged and
@@ -2593,6 +2601,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             except Exception as ve:
                 logger.warning(f"Vertex AI skipped (timeout or error): {ve}")
 
+        timer.lap("vertex_vision")  # OUTCOME LEDGER timing
+
         # 3c. Google Cloud Vision product identification (Google Lens equivalent)
         lens_result = None
         if req.image_data:
@@ -2627,6 +2637,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                         logger.info(f"Using Google Lens retail price: {req.retail_price}")
             except Exception as le:
                 logger.warning(f"Google Lens identification failed: {le}")
+
+        timer.lap("lens")  # OUTCOME LEDGER timing
 
         # 3c-ii. Use the brand and model the photos actually show. The vision
         # model reads them off the label, but they were only ever logged: the
@@ -2759,6 +2771,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
 
         is_review_flag = req.age_years > 5 or grade_lower in ("partially working",)
 
+        timer.lap("size_quality_risk")  # OUTCOME LEDGER timing
+
         # 6a. Multi-source price verification (5-point system)
         price_verification = None
         internet_price = None
@@ -2790,6 +2804,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             logger.warning(f"Internet price lookup failed: {e}")
             unavailable_sources.append("internet_lookup")
 
+        timer.lap("price_lookup")  # OUTCOME LEDGER timing
+
         # --- Source B: Live marketplace scraping (Jiji/Jumia Kenya) ---
         try:
             if not kes_reference:
@@ -2818,6 +2834,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         except Exception as e:
             logger.warning(f"Marketplace scraping failed: {e}")
             unavailable_sources.append("marketplace_jiji_jumia")
+
+        timer.lap("marketplace")  # OUTCOME LEDGER timing
 
         # --- Source C: Shopify inventory average ---
         try:
@@ -3151,6 +3169,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         except Exception as ref_err:
             logger.warning(f"v6 reference data lookup failed: {ref_err}")
 
+        timer.lap("reference_lookups")  # OUTCOME LEDGER timing
+
         # 6c. Run deterministic offer engine with price verification
         result = compute_valuation(
             category=req.category,
@@ -3181,6 +3201,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             defect_scale=local_per_kes,
             currency=req_currency,
         )
+
+        timer.lap("engine")  # OUTCOME LEDGER timing
 
         # A market without GreenBay reference data is priced from one online
         # new-price lookup and Kenyan depreciation maths. That is a preliminary
@@ -3290,6 +3312,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             result.decision = "review"
             result.decision_reason = "Manual review required. " + "; ".join(review_reasons)
             logger.info(f"Flagged for review: {review_reasons}")
+
+        timer.lap("checks")  # OUTCOME LEDGER timing
 
         # 7. Persist valuation session (country + currency resolved in step 2b)
 
@@ -3429,8 +3453,14 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             except Exception as e:
                 logger.warning(f"Evaluate: S3 persist for evaluation images failed: {e}")
 
+        timer.lap("persistence")  # OUTCOME LEDGER timing
+
         # Partner site: the credit offer, its ledger row and funnel events.
         partner_block = partner_service.after_evaluation(db, partner_ctx, vs)
+
+        # OUTCOME LEDGER: freeze what the engine knew, compute the shadow offer,
+        # open the outcome row. Never raises and never changes the result.
+        outcome_service.open_outcome(db, vs, result, evidence=locals())
 
         db.commit()
         db.refresh(vs)
@@ -3623,6 +3653,7 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         except Exception as _lead_err:
             logger.warning(f"Qualified-lead email failed: {_lead_err}")
 
+        outcome_service.close_timings(db, vs, timer)  # OUTCOME LEDGER: after-commit time and total
         return EvaluateResponse(
             session_id=vs.id,
             estimated_resale_value=result.estimated_resale_value,
@@ -3712,6 +3743,8 @@ def accept_offer(
     vs.final_decision = "accepted"
     vs.final_offer = accepted_amount if accepted_amount else vs.opening_offer
     db.commit()
+    # OUTCOME LEDGER: the customer accepted, and at what amount. Never raises.
+    outcome_service.record_customer_decision(db, session_id, decision="accepted", amount=vs.final_offer)
 
     # Update Airtable record
     try:
@@ -3719,7 +3752,9 @@ def accept_offer(
         patch_record_fields(session_id, {
             "Evaluation Status": "accepted",
             "Customer Decision": "accepted",
-            "AI Evaluated Price (KES)": float(vs.final_offer or 0),
+            # OUTCOME LEDGER: was "AI Evaluated Price (KES)". The AI price is never
+            # patched after creation; a base without this column drops the value.
+            "Accepted Amount": float(vs.final_offer or 0),
         })
     except Exception as e:
         logger.warning(f"Airtable accept-offer patch failed: {e}")
@@ -3840,6 +3875,8 @@ def rejection_choice(
         )
 
     db.commit()
+    # OUTCOME LEDGER: which option was chosen (C is "talk to our team"). Never raises.
+    outcome_service.record_rejection_choice(db, session_id, option=option, desired_price=body.customer_asking_price)
 
     # Update Airtable
     try:

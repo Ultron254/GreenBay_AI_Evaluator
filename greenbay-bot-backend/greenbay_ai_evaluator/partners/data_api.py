@@ -35,6 +35,7 @@ from greenbay_ai_evaluator.models.evaluator_models import ValuationSession
 from greenbay_ai_evaluator.models.partner_models import PartnerCredit
 from greenbay_ai_evaluator.partners import ledger, notify, reports, rules
 from greenbay_ai_evaluator.partners.config import PartnerConfig, all_partners, get_partner
+from greenbay_ai_evaluator.services import outcome_service
 
 partner_portal_router = APIRouter()
 partner_admin_router = APIRouter()
@@ -248,6 +249,8 @@ def admin_validate(credit_id: str, body: Validate, db: Session = Depends(get_db)
                    _: bool = Depends(verify_admin_key)):
     c = _credit(db, credit_id)
     _run(db, ledger.validate, db, c, actor=body.actor, agreed_amount=body.agreed_amount, note=body.note)
+    # Outcome ledger: mirror the inspection result. Never raises.
+    outcome_service.inspection_from_partner(db, c, actor=body.actor, passed=True, note=body.note)
     return _admin_credit(c, history=True, db=db)
 
 
@@ -256,6 +259,8 @@ def admin_fail_inspection(credit_id: str, body: _Action, db: Session = Depends(g
                           _: bool = Depends(verify_admin_key)):
     c = _credit(db, credit_id)
     _run(db, ledger.reject_inspection, db, c, actor=body.actor, note=body.note)
+    # Outcome ledger: mirror the inspection result. Never raises.
+    outcome_service.inspection_from_partner(db, c, actor=body.actor, passed=False, note=body.note)
     return _admin_credit(c, history=True, db=db)
 
 
