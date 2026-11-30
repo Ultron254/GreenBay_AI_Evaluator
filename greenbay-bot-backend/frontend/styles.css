@@ -2410,6 +2410,200 @@ textarea.form-input { min-height: 96px; resize: vertical; }
 
 .choice-desc strong { color: var(--ink); font-weight: 600; }
 
+/* ---------- Not happy with the price ----------
+   One question, one improved offer, then three options with the
+   listing card as the primary one (app.js: showRejectionOptions,
+   answerDesiredPrice, showOtherOptions, openListingForm).
+   Built for a 375px phone first: every control is at least 44px tall,
+   messages keep their line so nothing jumps when they appear.
+   Contrast (measured): #B8B8BD on coal 9.2, #7CC144 on coal 8.3,
+   ink on #FFFFFF pill 19.7, #15803D on its tint #EEF7F0 4.6. */
+.price-talk { margin: 16px 0 0; }
+.price-talk + .whatsapp-bridge { margin-top: 20px; }
+
+.price-ask-label { display: block; }
+
+.price-ask-row { display: grid; gap: 10px; }
+.price-ask-row .btn { min-height: 52px; white-space: normal; }
+
+.money-input { position: relative; }
+
+.money-input-cur {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  transform: translateY(-50%);
+  font-family: var(--f-mono);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.money-input .form-input {
+  padding-left: 64px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-talk .form-input:disabled {
+  background: var(--soft);
+  border-color: var(--line);
+  color: var(--ink);
+  -webkit-text-fill-color: var(--ink);
+  opacity: 1;
+  cursor: default;
+}
+
+/* A message line that is always there, so showing one moves nothing */
+.field-msg {
+  min-height: 21px;
+  margin-top: 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.field-msg a { text-decoration: underline; text-underline-offset: 3px; }
+
+.reoffer {
+  margin-top: 6px;
+  padding: 20px 18px 18px;
+  border: 1px solid var(--accent-ink);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+
+.reoffer-lead {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+
+.reoffer-amount {
+  margin-top: 2px;
+  font-family: var(--f-display);
+  font-size: clamp(1.75rem, 1.35rem + 2vw, 2.3rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+.reoffer .btn { margin-top: 14px; min-height: 52px; white-space: normal; }
+
+.price-talk > .btn-link { margin-top: 4px; }
+
+.other-options { margin-top: 22px; }
+.other-options .choice-card:disabled { opacity: .6; cursor: progress; }
+
+/* The listing card: the one dark card on the screen */
+.choice-card--feature {
+  padding: 20px 18px;
+  border-color: var(--coal);
+  background: var(--coal);
+  color: var(--on-coal);
+}
+
+.choice-card--feature:hover { border-color: var(--coal-2); background: var(--coal-2); }
+.choice-card--feature .choice-icon { color: #7CC144; }
+.choice-card--feature .choice-title { font-size: 17px; color: var(--on-coal); }
+.choice-card--feature .choice-desc { color: var(--on-coal-2); }
+
+.choice-kicker {
+  font-family: var(--f-display);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #7CC144;
+}
+
+.choice-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 40px;
+  margin-top: 10px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.choice-cta .ico { width: 16px; height: 16px; stroke-width: 1.8; transition: transform .25s var(--ease); }
+.choice-card--feature:hover .choice-cta .ico { transform: translateX(3px); }
+
+/* The listing form and its three plain lines */
+.listing-points {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  counter-reset: listing-point;
+}
+
+.listing-points li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  counter-increment: listing-point;
+}
+
+.listing-points li::before {
+  content: counter(listing-point);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-top: -2px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-family: var(--f-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.listing-split { min-height: 41px; font-variant-numeric: tabular-nums; }
+.form-optional { font-weight: 400; color: var(--ink-2); }
+
+.check-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-height: 44px;
+  margin-top: 18px;
+  padding: 10px 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.check-row input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent-ink);
+  cursor: pointer;
+}
+
+.check-row input:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+
+@media (min-width: 560px) {
+  .price-ask-row { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
 /* Outlets */
 .outlet-list {
   display: grid;

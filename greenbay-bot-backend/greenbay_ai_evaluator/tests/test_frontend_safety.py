@@ -137,15 +137,16 @@ class TestLabelPhotoReadsBrandAndModel:
 
 
 class TestNegotiationNeverAgreesInTheBrowser:
-    """The /counter route is paused; an accepted counter must be recorded by
-    the server (acceptOffer) before any deal is confirmed."""
+    """The /counter route is paused. The one improved offer is worked out in
+    the browser, but it must be recorded by the server (acceptOffer) before
+    any deal is confirmed."""
 
     def test_accept_branch_goes_through_accept_offer(self, app_js: str):
-        body = app_js[app_js.index("function handleNegotiationResponse"):]
-        accept = body[body.index("if (data.decision === 'accept')"):body.index("} else if (data.decision === 'decline')")]
-        assert "acceptOffer(" in accept
-        assert "showPickupDropoffChoice" not in accept
-        assert "status = 'accepted'" not in accept
+        body = app_js[app_js.index("function answerDesiredPrice"):]
+        body = body[:body.index("\n}\n")]
+        assert 'onclick="acceptOffer(${answer.amount})"' in body
+        assert "showPickupDropoffChoice" not in body
+        assert "status = 'accepted'" not in body
 
     def test_no_call_to_the_paused_counter_route(self, app_js: str):
         assert "/counter`" not in app_js

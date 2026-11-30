@@ -3677,23 +3677,35 @@ def accept_offer(
     if vs.final_decision and vs.final_decision != "accepted":
         raise HTTPException(409, f"This evaluation is already {vs.final_decision}.")
 
-    # The customer accepts the figure they were shown, which after a negotiation
-    # is not opening_offer. Clamp it to the ceiling the engine already computed
-    # so an unauthenticated caller cannot name their own price.
+    # The customer accepts the figure they were shown, which after the one
+    # improved offer is not opening_offer. The browser is never trusted with
+    # that figure: it is clamped to what the app may pay (at most 10% above
+    # the opening offer, rounded down to the market's step, never above the
+    # acquisition ceiling and never above what the customer asked for), so an
+    # unauthenticated caller cannot name their own price.
     accepted_amount = None
     if isinstance(body, dict):
         try:
             raw = float(body.get("accepted_amount") or 0)
             if raw > 0:
-                ceiling = float(vs.acquisition_ceiling or vs.opening_offer or 0)
-                # On a partner site the credit floor can sit above the
-                # engine's ceiling (an item worth KES 300 still gets 500).
-                if getattr(vs, "partner_id", None) and vs.partner_offer:
-                    ceiling = max(ceiling, float(vs.partner_offer))
-                accepted_amount = min(raw, ceiling) if ceiling > 0 else raw
+                from greenbay_ai_evaluator.services.improved_offer import (
+                    clamp_accepted_amount, round_step_for,
+                )
+                accepted_amount = clamp_accepted_amount(
+                    raw,
+                    opening_offer=vs.opening_offer,
+                    acquisition_ceiling=vs.acquisition_ceiling,
+                    round_step=round_step_for(vs.country),
+                    # The figure they named when asked, else the asking price
+                    # stored at evaluation.
+                    customer_price=body.get("customer_price") or vs.seller_asking_price,
+                    # On a partner site the credit floor can sit above the
+                    # engine's figures (an item worth KES 300 still gets 500).
+                    floor_amount=vs.partner_offer if getattr(vs, "partner_id", None) else None,
+                )
                 if accepted_amount != raw:
                     logger.warning(
-                        f"accept-offer: clamped {raw:,.0f} to ceiling "
+                        f"accept-offer: clamped {raw:,.0f} to the improved-offer cap "
                         f"{accepted_amount:,.0f} for session {session_id[:8]}"
                     )
         except (TypeError, ValueError):
@@ -3803,10 +3815,24 @@ def rejection_choice(
     body: RejectionChoiceRequest,
     db: Session = Depends(get_db),
 ):
-    """Customer rejects and picks an alternative option (A/B/C)."""
+    """Customer turns the offer down and picks an alternative (A/B/C).
+
+    A  list it on GreenBay at their price. The wizard sends the full form to
+       POST /{session_id}/listing-request (api/listing_router.py); a bare "A"
+       here records the choice and asks the vendor managers to follow up.
+    B  10/90 split.
+    C  talk to our team: that market's CX list is emailed what it needs to
+       call the customer back.
+    """
     vs = db.query(ValuationSession).filter(ValuationSession.id == session_id).first()
     if not vs:
         raise HTTPException(404, "Valuation session not found")
+
+    # An accepted offer is a deal the team has already been told about. This
+    # route carries no auth, so it must not be able to turn one into a
+    # rejection.
+    if vs.final_decision == "accepted":
+        raise HTTPException(409, "This evaluation is already accepted.")
 
     option = body.option.upper()
     vs.decision = f"rejected_option_{option}"
@@ -3818,9 +3844,8 @@ def rejection_choice(
 
     if option == "A":
         message = (
-            "Your item will be listed on our marketplace at your desired price. "
-            "We'll handle the listing, marketing, and customer inquiries. "
-            "Our team will be in touch to arrange collection."
+            "Our team has your request to list this item at your price. "
+            "They will contact you for the details needed to complete the listing."
         )
     elif option == "B":
         offer = vs.opening_offer or 0
@@ -3835,8 +3860,8 @@ def rejection_choice(
         )
     else:  # C
         message = (
-            "A member of our team will reach out to you on WhatsApp shortly "
-            "to discuss your options."
+            "Our team has your details and will contact you to talk through "
+            "your options. You can also message us on WhatsApp."
         )
 
     db.commit()
@@ -3851,31 +3876,59 @@ def rejection_choice(
     except Exception as e:
         logger.warning(f"Airtable rejection-choice patch failed: {e}")
 
-    # Internal notification
-    option_labels = {"A": "Consignment", "B": "10/90 Split", "C": "Talk to Team"}
+    # Internal notification (never for a ZZTEST / ZZSMOKE probe row)
+    option_labels = {"A": "List on GreenBay at my price", "B": "10/90 Split", "C": "Talk to Team"}
     option_label = f"Option {option}: {option_labels.get(option, option)}"
     try:
+        from greenbay_ai_evaluator.partners.reports import is_test_row
         from greenbay_ai_evaluator.services.internal_notification_service import notify_internal_team
-        notify_internal_team({
-            "outcome": "REJECTED",
-            "product": f"{vs.brand} {vs.model} {vs.category}".strip(),
-            "ai_price": vs.opening_offer or 0,
-            "currency": currency,
-            "confidence": vs.confidence_score or 0,
-            "customer_name": vs.seller_name or "",
-            "customer_phone": vs.seller_phone or "",
-            "session_id": session_id,
-            "extra": option_label,
-        })
+        if not is_test_row(vs.model, vs.seller_name):
+            notify_internal_team({
+                "outcome": "REJECTED",
+                "product": f"{vs.brand} {vs.model} {vs.category}".strip(),
+                "ai_price": vs.opening_offer or 0,
+                "currency": currency,
+                "confidence": vs.confidence_score or 0,
+                "customer_name": vs.seller_name or "",
+                "customer_phone": vs.seller_phone or "",
+                "session_id": session_id,
+                "extra": option_label,
+            })
     except Exception as e:
         logger.warning(f"Rejection notification failed: {e}")
 
-    # Email the team the rejected outcome with photos so CX can pick it up.
+    # Email the people who act on this choice, in the customer's market, with
+    # the photos: CX for "talk to our team", the vendor managers for a
+    # listing, the market team for the 10/90 split (as before).
     try:
         from greenbay_ai_evaluator.services.email_service import (
             snapshot_session, send_evaluation_outcome_email,
         )
-        send_evaluation_outcome_email(snapshot_session(vs), "REJECTED", option_label)
+        from greenbay_ai_evaluator.services import rejection_email_service as rejection_emails
+        snap = snapshot_session(vs)
+        if option == "C":
+            from greenbay_ai_evaluator.services.improved_offer import (
+                improved_offer_cap, round_step_for,
+            )
+            # The improved offer is the browser's word; never report more
+            # than the app could have offered.
+            shown = None
+            if body.improved_offer and vs.opening_offer and body.improved_offer > vs.opening_offer:
+                shown = min(body.improved_offer, improved_offer_cap(
+                    vs.opening_offer, vs.acquisition_ceiling, round_step_for(vs.country)))
+                if shown <= vs.opening_offer:
+                    shown = None  # the cap left no room: there was no improvement
+            rejection_emails.send_cx_callback_email({
+                **snap,
+                "image_s3_keys": getattr(vs, "image_s3_keys", None),
+                "customer_price": body.customer_asking_price or None,
+                "improved_offer": shown,
+            })
+        elif option == "A":
+            rejection_emails.send_outcome_email_to(
+                rejection_emails.VENDOR_MANAGERS, snap, "REJECTED", option_label)
+        else:
+            send_evaluation_outcome_email(snap, "REJECTED", option_label)
     except Exception as e:
         logger.warning(f"Rejection email failed: {e}")
 

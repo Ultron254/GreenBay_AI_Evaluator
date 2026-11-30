@@ -165,6 +165,19 @@ class Settings(BaseSettings):
     # Deploy/CI probe evaluations (ZZSMOKE...) email only this list, so no
     # market team hears about test rows. Override with TEAM_NOTIFICATION_EMAILS_TEST.
     team_notification_emails_test: str = "allanmatano@greenbay.market"
+    # A customer who turns the offer down picks "Talk to our team" (emails
+    # that market's CX list) or "List it on GreenBay at my price" (emails that
+    # market's vendor managers). Comma-separated. Left blank, each list falls
+    # back to the market's TEAM_NOTIFICATION_EMAILS[_UG|_NG] list above, so it
+    # works before the real lists are known. Override with CX_TEAM_EMAILS_KE /
+    # _UG / _NG and VENDOR_MANAGER_EMAILS_KE / _UG / _NG. Test records
+    # (ZZTEST...) only ever go to TEAM_NOTIFICATION_EMAILS_TEST.
+    cx_team_emails_ke: str = ""
+    cx_team_emails_ug: str = ""
+    cx_team_emails_ng: str = ""
+    vendor_manager_emails_ke: str = ""
+    vendor_manager_emails_ug: str = ""
+    vendor_manager_emails_ng: str = ""
 
     # Simple SMTP alternative to SES (e.g. Google Workspace / Gmail app password).
     # If SMTP_HOST is set, email goes via SMTP and SES is not needed at all.
