@@ -82,6 +82,9 @@ def high_conf_inputs(default_policy):
             "num_sources": 4,
             "reconciled_price": 100_000,
             "new_price_verified": True,
+            # Over KES 60,000 new the engine prices on its own only when two
+            # sources agree (value_policy.ONE_SOURCE_MAX_NEW_PRICE_KES).
+            "new_price_agreement": "agree",
             "vision_analysis": {"ok": 1},
             "sources": [],
         },

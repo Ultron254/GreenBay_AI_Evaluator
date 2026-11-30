@@ -43,6 +43,21 @@ class TestEvaluateRoute:
         assert out.decision == "review" and out.confidence_score < 80 and out.opening_offer > 0
         assert "more than 60% apart" in out.decision_reason
 
+    def test_over_60000_new_one_source_goes_to_a_person(self, db, kenya, monkeypatch):  # noqa: F811
+        # 30 Nov 2026: one source is enough up to KES 60,000 new; above it both
+        # must have answered and agree within 25%.
+        monkeypatch.setattr(router, "search_internet_price", _internet(65_000, vp.PRICE_SINGLE))
+        out = router.evaluate_trade_in(market_req("KE", defects=[]), db)
+        row = db.query(ValuationSession).filter(ValuationSession.id == out.session_id).one()
+        assert out.decision == "review" and out.confidence_score < 80
+        assert "costs over KES 60,000 new and only one price source found it" in row.decision_reason
+        assert row.opening_offer == 22_500   # the figure staff see is unchanged
+
+    def test_up_to_60000_new_one_source_is_enough(self, db, kenya, monkeypatch):  # noqa: F811
+        monkeypatch.setattr(router, "search_internet_price", _internet(58_000, vp.PRICE_SINGLE))
+        out = router.evaluate_trade_in(market_req("KE", defects=[]), db)
+        assert out.decision == "negotiate" and out.confidence_score >= 80 and out.opening_offer > 0
+
     def test_no_lookup_answer_is_a_guess_and_goes_to_a_person(self, db, kenya, monkeypatch):  # noqa: F811
         monkeypatch.setattr(router, "search_internet_price", _internet(None))
         out = router.evaluate_trade_in(market_req("KE"), db)

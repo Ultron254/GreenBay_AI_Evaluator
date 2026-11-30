@@ -518,6 +518,78 @@ class TestNewPriceAgreement:
 
 
 # ---------------------------------------------------------------------------
+# One source up to KES 60,000 new, two agreeing sources above it (30 Nov 2026)
+# ---------------------------------------------------------------------------
+class TestSourcesNeededByNewPrice:
+    def test_the_threshold_is_a_named_constant_with_its_reason(self):
+        import inspect
+
+        assert vp.ONE_SOURCE_MAX_NEW_PRICE_KES == 60_000
+        assert vp.ONE_SOURCE_MAX_NEW_PRICE_KES < vp.AUTO_OFFER_MAX_NEW_PRICE_KES
+        src = inspect.getsource(vp)
+        assert "nine in ten of GreenBay's purchases" in src and "ONE_SOURCE_MAX_NEW_PRICE_KES" in src
+
+    @pytest.mark.parametrize("price", [9_000, 35_000, 60_000])
+    def test_one_matching_source_is_enough_up_to_the_limit(self, policy, price):
+        r = run(policy, category="microwave" if price < 10_000 else "refrigerator",
+                price_verification=verified(price, "single_source"))
+        assert r.instant_offer and r.decision != "review"
+        assert "one source is enough up to KES 60,000 new" in r.pricing_justification
+
+    @pytest.mark.parametrize("price", [60_500, 75_000, 100_000])
+    def test_above_the_limit_one_source_goes_to_a_person_with_a_plain_reason(self, policy, price):
+        r = run(policy, price_verification=verified(price, "single_source"))
+        assert r.decision == "review" and not r.instant_offer
+        assert "new_price_two_sources_required" in r.guardrails_fired
+        reason = " ".join(r.review_reasons)
+        assert "costs over KES 60,000 new and only one price source found it" in reason
+        assert "two sources must agree" in reason and EM_DASH not in reason
+        assert r.opening_offer > 0   # the figure staff see is still worked out
+
+    @pytest.mark.parametrize("price", [60_500, 75_000, 100_000])
+    def test_above_the_limit_two_agreeing_sources_are_priced_by_the_engine(self, policy, price):
+        for agreement in ("agree", "median"):
+            r = run(policy, price_verification=verified(price, agreement))
+            assert r.instant_offer and r.decision != "review", (price, agreement)
+            assert "new_price_two_sources_required" not in r.guardrails_fired
+            assert "two sources agree on it" in r.pricing_justification
+
+    def test_above_the_limit_sources_25_to_60_percent_apart_go_to_a_person(self, policy):
+        r = run(policy, price_verification=verified(75_000, "uncertain"))
+        assert r.decision == "review" and "new_price_two_sources_required" in r.guardrails_fired
+        assert "the two price sources differ by more than 25%" in " ".join(r.review_reasons)
+
+    def test_above_the_limit_an_unknown_agreement_is_not_two_sources(self, policy):
+        # A verified price with no word on how many sources gave it (a typed
+        # price, an older caller) is not two agreeing sources.
+        r = run(policy, price_verification=verified(75_000, ""))
+        assert r.decision == "review" and "new_price_two_sources_required" in r.guardrails_fired
+
+    def test_a_conflict_keeps_its_own_reason(self, policy):
+        r = run(policy, price_verification=verified(75_000, "conflict"))
+        assert "new_price_conflict" in r.guardrails_fired
+        assert "new_price_two_sources_required" not in r.guardrails_fired
+
+    def test_below_the_limit_sources_that_differ_keep_the_old_rule(self, policy):
+        # 25 to 60% apart: priced by the engine while the figure is under 15,000.
+        small = run(policy, category="microwave", price_verification=verified(12_000, "uncertain"))
+        assert small.instant_offer and small.confidence_score == 80
+        big = run(policy, price_verification=verified(58_000, "uncertain"))
+        assert big.decision == "review" and "new_price_uncertain" in big.guardrails_fired
+
+    def test_the_limit_is_converted_for_other_currencies(self, policy):
+        ug = dict(currency="UGX", defect_scale=28.0, round_step=10_000)
+        # 60,000 x 28 = 1,680,000 UGX
+        under = run(policy, price_verification=verified(1_600_000, "single_source"), **ug)
+        over = run(policy, price_verification=verified(1_800_000, "single_source"), **ug)
+        agreed = run(policy, price_verification=verified(1_800_000, "agree"), **ug)
+        assert under.instant_offer and agreed.instant_offer
+        assert over.decision == "review" and "new_price_two_sources_required" in over.guardrails_fired
+        assert "costs over UGX 1,680,000 new" in " ".join(over.review_reasons)
+        assert "KES" not in " ".join(over.review_reasons)
+
+
+# ---------------------------------------------------------------------------
 # Rule 13: the asking price. The full rule (blend) is live since 30 Nov 2026;
 # cap only is one setting away and is what the shadow figure records.
 # ---------------------------------------------------------------------------

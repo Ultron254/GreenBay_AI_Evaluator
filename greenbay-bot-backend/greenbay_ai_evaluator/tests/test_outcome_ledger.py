@@ -78,6 +78,9 @@ def evidence(kenya, monkeypatch):  # noqa: F811
             providers={"gemini": {"status": "ok", "detail": ""}, "sonar": {"status": "ok", "detail": ""}},
             provider_prices={"gemini": 64000.0, "sonar": 66000.0},
             provider_ms={"gemini": 1200.0, "sonar": 900.0},
+            # 64,000 and 66,000 are within 25%: what the real lookup reports for
+            # them. Over KES 60,000 new the engine needs this to price on its own.
+            agreement="agree",
         )
 
     monkeypatch.setattr(rds, "_calibrated_ratios", {})  # the static ratio table, whatever ran before

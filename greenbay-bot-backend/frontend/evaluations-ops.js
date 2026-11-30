@@ -63,7 +63,7 @@
         // Value policy (Nov 2026). The first row above is from older evaluations.
         matrix_evidence: 'Matrix row for this model blended in', min_path_floor: 'Held at 85% of the value target',
         asking_lift: 'Lifted by the asking price', list_price_alert: 'Offer above 80% of our list price',
-        new_price_conflict: 'Price sources far apart', new_price_needs_second_source: 'High price from one source',
+        new_price_conflict: 'Price sources far apart', new_price_needs_second_source: 'High price from one source', new_price_two_sources_required: 'Over 60,000 new without two agreeing sources',
         new_price_uncertain: 'Price sources differ', age_over_limit: 'Over 5 years old', category_without_evidence: 'No purchase history for this kind of item', premium_item: 'Dearer than anything we have bought', functional_fault: 'Fault reported',
         poor_photos: 'Poor photos', ask_under_half_value: 'Asking under half our value', auto_offer_limit: 'Over the auto-offer limit',
     };

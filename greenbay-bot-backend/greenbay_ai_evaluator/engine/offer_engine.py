@@ -24,8 +24,9 @@ which carries the numbers and the evidence for each:
     a functional fault goes to a person
   - no image-quality multiplier, no closed-deal floor or ceiling, no 60%
     new-price floor, no margin backstop
-  - the engine shows a figure on its own only when the new price is verified,
-    the item is 5 years old or younger, there is no functional fault and the
+  - the engine shows a figure on its own only when the new price is verified
+    (one source up to KES 60,000 new, two agreeing sources above that), the
+    item is 5 years old or younger, there is no functional fault and the
     offer is at or under the auto-offer limit; everything else is "review"
 """
 
@@ -34,7 +35,7 @@ from __future__ import annotations
 # Bump by hand whenever pricing behaviour changes. The outcome ledger stamps
 # every evaluation with it (services/outcome_service.engine_version), so
 # outcomes can be compared engine by engine.
-ENGINE_VERSION = "7.1.0-2026-11-30"
+ENGINE_VERSION = "7.2.0-2026-11-30"
 
 from dataclasses import dataclass, field
 from typing import Any
@@ -953,6 +954,7 @@ def compute_valuation(
     auto_limit = cfg.auto_offer_max_kes * scale
     uncertain_limit = vp.UNCERTAIN_PRICE_REVIEW_KES * scale
     premium_limit = vp.AUTO_OFFER_MAX_NEW_PRICE_KES * scale
+    one_source_limit = vp.ONE_SOURCE_MAX_NEW_PRICE_KES * scale
     fault_found = bool(faults) or grade_upper == "D"
     if not anchor_verified:
         if retail_price_is_guess:
@@ -977,6 +979,18 @@ def compute_valuation(
             "the new price is unusually high for the category and only one source gave it"
         )
         guardrails_fired.append("new_price_needs_second_source")
+    elif new_price > one_source_limit and agreement not in (vp.PRICE_AGREE, vp.PRICE_MEDIAN):
+        # One source is enough up to the limit. Above it both must have
+        # answered and agree within 25% (value_policy.ONE_SOURCE_MAX_NEW_PRICE_KES).
+        if agreement == vp.PRICE_UNCERTAIN:
+            why = "the two price sources differ by more than 25%"
+        else:
+            why = "only one price source found it"
+        reasons.append(
+            f"the item costs over {money(one_source_limit)} new and {why}: above that price "
+            f"two sources must agree before an offer is shown without a person"
+        )
+        guardrails_fired.append("new_price_two_sources_required")
     elif agreement == vp.PRICE_UNCERTAIN and opening_offer > uncertain_limit:
         reasons.append(
             f"the two new-price sources differ by 25 to 60% and the figure is over {money(uncertain_limit)}"
@@ -1054,8 +1068,12 @@ def compute_valuation(
 
     t.append("")
     if instant:
+        sources_ok = (
+            "two sources agree on it" if agreement in (vp.PRICE_AGREE, vp.PRICE_MEDIAN)
+            else f"one source is enough up to {money(one_source_limit)} new"
+        )
         t.append(
-            f"WHO DECIDES: the engine. The new price is verified, the item is "
+            f"WHO DECIDES: the engine. The new price is verified ({sources_ok}), the item is "
             f"{vp.MAX_AUTO_AGE_YEARS:.0f} years old or younger, no fault is reported, and the offer is "
             f"at or under the {money(auto_limit)} limit."
         )

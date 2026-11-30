@@ -150,8 +150,13 @@ def calls(monkeypatch):
         seen.setdefault("search_internet_price", []).append(k)
         currency = {"UG": "UGX", "NG": "NGN"}.get(k.get("country"), "KES")
         price = {"UGX": 1_800_000, "NGN": 700_000}.get(currency, 65_000)
+        # Both sources answered and agree, as the real lookup reports it. Over
+        # KES 60,000 new (65,000 here; 1,800,000 UGX is about 64,000) the engine
+        # needs that before it shows an offer on its own.
         return InternetPriceResult(launch_price=price, confidence=70, currency=currency,
-                                   status="ok", sources=[], providers={})
+                                   status="ok", sources=[], providers={},
+                                   provider_prices={"gemini": price, "sonar": price},
+                                   agreement="agree")
 
     class _Score:
         score = 80.0

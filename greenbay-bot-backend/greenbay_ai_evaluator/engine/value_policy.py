@@ -153,6 +153,17 @@ MAX_AUTO_AGE_YEARS: float = 5.0     # seven human prices exist over 3 years, non
 # extrapolation: a 128,000 washing machine came out at 36,000, half of what the
 # old engine quoted, with nothing bought to say which is right. A person decides.
 AUTO_OFFER_MAX_NEW_PRICE_KES: float = 100000.0
+# How many new-price sources an offer needs before the engine may show it
+# (owner's decision of 30 Nov 2026). Up to this new price ONE source that
+# matched the item is enough. Above it BOTH sources must have answered and
+# agree within 25% (AGREE_WITHIN below), otherwise a person decides.
+# Why 60,000: nine in ten of GreenBay's purchases cost under about 62,000 new,
+# so below it the formula is checked against real purchases and a new price
+# that is 20% out moves the offer by about 5,500 at most. Above it there are
+# few purchases to check against and the same error costs more, so one
+# source alone is not enough. Items over 100,000 new go to a person whatever
+# the sources say (AUTO_OFFER_MAX_NEW_PRICE_KES); this covers 60,000 to 100,000.
+ONE_SOURCE_MAX_NEW_PRICE_KES: float = 60000.0
 
 # Categories GreenBay has bought often enough to check the formula against
 # (63 purchases: fridges, TVs, washing machines, cookers, microwaves). Anything
