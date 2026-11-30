@@ -349,6 +349,13 @@ class EvaluateRequest(BaseModel):
     partner: PartnerContext | None = Field(
         None, description="Which partner site, channel, shop and QR code this came from",
     )
+    # Outcome ledger: the key the wizard sent with its POST /tradein/events
+    # pings, so steps recorded before the evaluation existed are linked to it.
+    # Optional and additive: clients that omit it are unaffected.
+    session_key: str | None = Field(
+        None, min_length=8, max_length=36, pattern=r"^[A-Za-z0-9-]+$",
+        description="The wizard's own id for this visit (a UUID)",
+    )
 
     @field_validator("category", "brand", "model", "condition_grade", "retail_price_source", "size_unit", mode="before")
     @classmethod

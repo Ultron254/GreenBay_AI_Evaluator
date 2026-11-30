@@ -37,6 +37,10 @@ class InternetPriceResult:
     # Per-provider outcome of the dual-source lookup, filled in by
     # search_internet_price: {"gemini": {"status", "detail"}, "sonar": {...}}.
     providers: dict[str, dict[str, str]] = field(default_factory=dict)
+    # What each provider said on its own, before merging, and how long each
+    # took (ms). Kept for the outcome ledger snapshot; never sent to a browser.
+    provider_prices: dict[str, float | None] = field(default_factory=dict)
+    provider_ms: dict[str, float] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -724,14 +728,19 @@ def search_internet_price(
 ) -> InternetPriceResult:
     """Search for the NEW retail price using two independent grounded sources
     (Gemini Google-Search grounding + Perplexity Sonar) and merge them."""
-    gemini = gemini_price_research(
-        brand=brand, model=model, category=category, country=country,
-        size_value=size_value, size_unit=size_unit,
-    )
-    sonar = sonar_price_research(
-        brand=brand, model=model, category=category, country=country,
-        size_value=size_value, size_unit=size_unit,
-    )
+    from greenbay_ai_evaluator.services.stage_timer import StageTimer
+
+    timer = StageTimer()
+    with timer.stage("gemini"):
+        gemini = gemini_price_research(
+            brand=brand, model=model, category=category, country=country,
+            size_value=size_value, size_unit=size_unit,
+        )
+    with timer.stage("sonar"):
+        sonar = sonar_price_research(
+            brand=brand, model=model, category=category, country=country,
+            size_value=size_value, size_unit=size_unit,
+        )
 
     providers = {
         "gemini": {"status": gemini.status, "detail": gemini.status_detail},
@@ -739,6 +748,9 @@ def search_internet_price(
     }
     gemini.providers = providers
     sonar.providers = providers
+    provider_prices = {"gemini": gemini.launch_price, "sonar": sonar.launch_price}
+    gemini.provider_prices = sonar.provider_prices = provider_prices
+    gemini.provider_ms = sonar.provider_ms = dict(timer.ms)
 
     combined, how = combine_new_price_signals(gemini.launch_price, sonar.launch_price)
     if combined is None:

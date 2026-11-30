@@ -402,6 +402,11 @@ def create_app() -> FastAPI:
     # /{session_id} wildcard never sees them.
     from greenbay_ai_evaluator.api.listing_router import listing_router
     app.include_router(listing_router, prefix="/tradein", tags=["Listing Requests"])
+    # Outcome ledger: the wizard's event pings (public) and the staff routes
+    # behind /app/evaluations-ops.html (admin key).
+    from greenbay_ai_evaluator.api.outcome_router import outcome_admin_router, outcome_public_router
+    app.include_router(outcome_admin_router, prefix="/tradein", tags=["Trade-In Outcomes (ops)"])
+    app.include_router(outcome_public_router, prefix="/tradein", tags=["Trade-In Outcomes"])
     app.include_router(evaluator_router, prefix="/tradein", tags=["Trade-In Evaluator"])
     app.include_router(chat_router, prefix="/tradein", tags=["Trade-In Chat"])
     

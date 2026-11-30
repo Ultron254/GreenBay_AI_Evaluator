@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Evaluations | GreenBay ops</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; form-action 'none';">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+    <!-- The shared ops look (header, tabs, cards, drawer), then this page's own pieces. -->
+    <link rel="stylesheet" href="partners-ops.css?v=5">
+    <link rel="stylesheet" href="evaluations-ops.css?v=1">
+    <link rel="icon" href="greenbay-logo.png" type="image/png">
+</head>
+
+<body>
+    <header class="o-top">
+        <div class="o-top-inner">
+            <div class="o-brand">
+                <img src="partners/greenbay/greenbay-badge.png" alt="GreenBay" width="32" height="32">
+                <div>
+                    <div class="o-brand-title">Evaluations</div>
+                    <div class="o-brand-sub">Team prices, inspections and what happened next</div>
+                </div>
+            </div>
+            <div class="o-me">
+                <label for="oActor">You are</label>
+                <input id="oActor" type="text" maxlength="100" placeholder="Your name" autocomplete="name">
+                <button type="button" class="o-link" id="oSignOut" hidden>Lock</button>
+            </div>
+        </div>
+        <nav class="o-tabs" role="tablist" aria-label="Sections">
+            <button role="tab" data-tab="queue" aria-selected="true">Queue <span class="o-count" id="cQueue"></span></button>
+            <button role="tab" data-tab="summary" aria-selected="false">Engine versus team</button>
+        </nav>
+    </header>
+
+    <main class="o-main">
+        <!-- key gate: the key is kept for this tab only and sent as a header -->
+        <section class="o-gate" id="oGate" hidden>
+            <h1>Evaluations</h1>
+            <p>Enter the GreenBay admin key to continue. It stays in this browser tab only and is never put in a link.</p>
+            <form id="oGateForm" class="o-row">
+                <label class="sr" for="oKey">Admin key</label>
+                <input id="oKey" type="password" autocomplete="off" placeholder="Admin key" required>
+                <button class="o-btn" type="submit">Open</button>
+            </form>
+            <p class="o-err" id="oGateErr" hidden></p>
+        </section>
+
+        <section class="o-panel" data-panel="queue" id="pQueue">
+            <h2 class="o-h2">Queue</h2>
+            <p class="o-lede">Recent evaluations. Type what GreenBay would pay and press Save. That one number is what teaches the engine. Open an evaluation to see its photos and history, or to record an inspection, a purchase or a resale.</p>
+            <form class="o-filters" id="eFilter">
+                <label class="sr" for="eView">Show</label>
+                <select id="eView">
+                    <option value="needs_price">Needs a team price</option>
+                    <option value="awaiting">Needs a price or a decision</option>
+                    <option value="undecided">Customer has not decided</option>
+                    <option value="all">Everything</option>
+                </select>
+                <label class="sr" for="eDays">Period</label>
+                <select id="eDays">
+                    <option value="7">Last 7 days</option>
+                    <option value="30" selected>Last 30 days</option>
+                    <option value="90">Last 90 days</option>
+                    <option value="365">Last year</option>
+                </select>
+                <label class="sr" for="eFind">Reference</label>
+                <input id="eFind" type="search" maxlength="36" placeholder="Open by reference, e.g. 3f9a12bc">
+                <button class="o-btn o-btn--line" type="submit">Show</button>
+            </form>
+            <div id="eQueue"></div>
+        </section>
+
+        <section class="o-panel" data-panel="summary" id="pSummary" hidden>
+            <h2 class="o-h2">Engine versus team</h2>
+            <p class="o-lede">How close the engine's offer is to the price the team gave and to the price GreenBay paid. The shadow offer also uses the customer's asking price. It is measured here only and is never shown to a customer.</p>
+            <form class="o-filters" id="sFilter">
+                <label class="sr" for="sCountry">Market</label>
+                <select id="sCountry"></select>
+                <label class="sr" for="sDays">Period</label>
+                <select id="sDays">
+                    <option value="30">Last 30 days</option>
+                    <option value="90" selected>Last 90 days</option>
+                    <option value="365">Last year</option>
+                </select>
+                <button class="o-btn o-btn--line" type="submit">Show</button>
+            </form>
+            <div id="eSummary"></div>
+        </section>
+    </main>
+
+    <div class="o-drawer" id="oDrawer" hidden>
+        <div class="o-drawer-card" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+            <button class="o-x" type="button" id="dClose" aria-label="Close">&times;</button>
+            <div id="dBody"></div>
+        </div>
+    </div>
+    <div class="o-toast" id="oToast" role="status" aria-live="polite" hidden></div>
+
+    <script src="evaluations-ops.js?v=1"></script>
+</body>
+
+</html>
