@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     confidence_renormalise_unavailable_sources: bool = Field(
         default=False, env="CONFIDENCE_RENORMALISE_UNAVAILABLE_SOURCES",
     )
+    # Buy-offer pricing policy (Nov 2026). Read through
+    # greenbay_ai_evaluator/engine/pricing_settings.py, where each is explained;
+    # the process environment wins over these .env values. All four are changed
+    # without a code change, and an unrecognised value falls back to its default.
+    pricing_preset: str = Field(default="recommended", env="PRICING_PRESET")
+    pricing_tv_preset: str = Field(default="", env="PRICING_TV_PRESET")
+    asking_price_mode: str = Field(default="cap_only", env="ASKING_PRICE_MODE")
+    auto_offer_max_kes: str = Field(default="40000", env="AUTO_OFFER_MAX_KES")
     
     # Google Cloud Vision API (for Google Lens product identification)
     google_cloud_api_key: Optional[str] = Field(default=None, env="GOOGLE_CLOUD_API_KEY", repr=False)
