@@ -8,6 +8,7 @@ Tables:
   - decision_ledger             — Immutable audit trail
   - pricing_matrix_reference    — Cached rows from board-approved pricing matrix
   - sales_stock_reference       — Cached rows from outlet stock control sheet
+  - offer_events, evaluation_outcomes: the outcome ledger (models/outcome_models.py)
 """
 
 import uuid
@@ -164,6 +165,13 @@ class ValuationSession(Base):
     buy_intent_model = Column(String(200), nullable=True)
     partner_offer = Column(Float, nullable=True)  # credit offered after partner rules
 
+    # Outcome ledger (v6.5, migration v650_outcomes). Which engine priced this
+    # and what it knew at the time: base value and source, each price source's
+    # figure, ratio used, guardrails fired, the shadow offer, stage timings.
+    # Written once by services/outcome_service.open_outcome.
+    engine_version = Column(String(40), nullable=True)
+    valuation_snapshot = Column(JSON, nullable=True)
+
     # Timestamps
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -299,3 +307,5 @@ class SalesStockReference(Base):
 # Partner trade-in tables live in their own module; importing it here
 # registers them wherever the evaluator models are loaded (init_db, tests).
 from greenbay_ai_evaluator.models import partner_models  # noqa: E402,F401
+# Outcome ledger tables (offer_events, evaluation_outcomes), same arrangement.
+from greenbay_ai_evaluator.models import outcome_models  # noqa: E402,F401
