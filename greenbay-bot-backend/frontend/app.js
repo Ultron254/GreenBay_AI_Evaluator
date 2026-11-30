@@ -31,6 +31,7 @@ const COUNTRY_CONFIG = {
         greeting: 'Karibu',
         city: 'Nairobi',
         showConfidence: true,
+        roundStep: 500, // price step: CURRENCY_CONFIG in greenbay_ai_evaluator/config.py
         outlets: [
             { name: 'Kasarani Outlet', address: 'Delta 40, Kasarani, opposite Safari Park Hotel', map: 'https://maps.app.goo.gl/kasarani-greenbay' },
             { name: 'Roysambu Outlet', address: 'Roysambu, near TRM Mall', map: 'https://maps.app.goo.gl/roysambu-greenbay' },
@@ -64,6 +65,7 @@ const COUNTRY_CONFIG = {
         greeting: 'Tukusanyukidde',
         city: null, // TODO(Uganda team): pickup city/area once confirmed.
         showConfidence: false,
+        roundStep: 10000,
         outlets: [],
         copy: {
             currency: 'UGX',
@@ -96,6 +98,7 @@ const COUNTRY_CONFIG = {
         greeting: 'Welcome',
         city: null, // TODO(Nigeria team): pickup city/area once confirmed.
         showConfidence: false,
+        roundStep: 5000,
         outlets: [],
         copy: {
             currency: 'NGN',
@@ -1264,13 +1267,20 @@ function sendChatMessage() {
 
     addChatMessage('user', escapeHtml(text));
 
-    // If in negotiation, handle as counter offer
-    if (state.negotiation.status === 'active') {
-        const parsed = parsePrice(text);
-        if (parsed) {
-            submitCounterOffer(parsed);
+    // With an offer on screen, a price typed here answers "What price did you
+    // have in mind?". The app improves its offer once, so a second price gets
+    // the same figure back.
+    const negStatus = state.negotiation.status;
+    const typedPrice = parsePrice(text);
+    if (document.querySelector('.result--offer') && (negStatus === 'active' || (negStatus === 'improved' && typedPrice))) {
+        if (negStatus === 'improved') {
+            const best = state.negotiation.offers[state.negotiation.offers.length - 1];
+            addChatMessage('bot', `We improve an offer once, and ours is now ${curSym()} ${formatKES(best)}. You can accept it, or pick one of the other options on the page.`);
+        } else if (typedPrice) {
+            showRejectionOptions(true);
+            answerDesiredPrice(typedPrice);
         } else {
-            addChatMessage('bot', `Please type a price in ${curSym()} (e.g. "25000" or "25k") to make a counter-offer.`);
+            addChatMessage('bot', `If the offer is not right, type the price you had in mind in ${curSym()} (e.g. "25000" or "25k").`);
         }
         return;
     }
@@ -1784,7 +1794,7 @@ ${newEvaluationLink()}`;
         addChatMessage('bot', decisionMessages[data.decision] || decisionMessages.negotiate);
 
         // If negotiable, enable negotiation in state
-        if (data.decision === 'negotiate' || data.decision === 'decline') {
+        if ((data.decision === 'negotiate' || data.decision === 'decline') && state.negotiation.status !== 'improved') {
             state.negotiation = {
                 round: 0,
                 offers: [data.opening_offer],
@@ -1838,81 +1848,474 @@ function submitExpertFeedback() {
 }
 
 /* ============================================================
- NOT HAPPY WITH THE PRICE: three alternatives
- ============================================================ */
-function showRejectionOptions() {
-    const a = state.answers;
-    const data = state.evaluation || {};
-    const offer = data.opening_offer || 0;
-    const currency = data.currency_code || MARKET.currency;
-    const upfront = Math.round(offer * 0.10 / 100) * 100;
-    const balance = Math.round(offer * 0.90 / 100) * 100;
+ NOT HAPPY WITH THE PRICE
+ One question ("What price did you have in mind?"), one improved offer,
+ then three other options: list it on GreenBay at their price, talk to
+ our team, or the 10/90 split.
 
+ The improved offer is worked out here so it can be shown at once, but
+ nothing is agreed in the browser: accepting it goes through acceptOffer,
+ and the server clamps the amount to the same cap before storing it.
+ THE SAME RULE LIVES IN greenbay_ai_evaluator/services/improved_offer.py.
+ Change both together.
+ ============================================================ */
+const IMPROVED_OFFER_MAX_UPLIFT = 0.10; // at most 10% above the first offer
+const LISTING_COMMISSION_PCT = 5; // platform fee, taken only when the item sells
+const LISTING_KEEPS_PCT = 100 - LISTING_COMMISSION_PCT;
+
+/**
+ * The most the app may pay after its one improvement: 10% above the opening
+ * offer, never above the acquisition ceiling, rounded DOWN to the market's
+ * step (rounding up could pay more than 10%), and never below the opening
+ * offer itself.
+ */
+function improvedOfferCap(openingOffer, acquisitionCeiling, roundStep) {
+    const base = Number(openingOffer) || 0;
+    if (base <= 0) return 0;
+    let raw = Math.round(base * (1 + IMPROVED_OFFER_MAX_UPLIFT) * 100) / 100;
+    const ceiling = Number(acquisitionCeiling) || 0;
+    if (ceiling > 0) raw = Math.min(raw, ceiling);
+    const step = Number(roundStep) > 0 ? Number(roundStep) : 1;
+    const cap = Math.floor(raw / step + 1e-9) * step;
+    return Math.max(cap, base);
+}
+
+/**
+ * What we answer when the customer names a price.
+ *   covered  the offer on screen already meets it
+ *   match    their figure is within the cap, so we offer their figure
+ *   cap      their figure is above the cap, so we offer the cap
+ */
+function improvedOfferFor(customerPrice, shownOffer, openingOffer, acquisitionCeiling, roundStep) {
+    const asked = Number(customerPrice) || 0;
+    const shown = Number(shownOffer) || 0;
+    const cap = Math.max(improvedOfferCap(openingOffer, acquisitionCeiling, roundStep), shown);
+    if (asked <= shown) return { kind: 'covered', amount: shown };
+    if (asked <= cap) return { kind: 'match', amount: asked };
+    return { kind: 'cap', amount: cap };
+}
+
+/** The figure on the offer card (their asking price when it is below our offer). */
+function shownOfferAmount() {
+    const data = state.evaluation || {};
+    const a = state.answers;
+    return (data.decision === 'accept' && a.price) ? a.price : (data.opening_offer || 0);
+}
+
+function evaluatedItemLabel() {
+    const a = state.answers;
+    return `${escapeHtml(a.brand || '')} ${CATEGORY_NAMES[a.category] || ''}`.trim();
+}
+
+function showRejectionOptions(quiet) {
     const resultsStep = document.getElementById('stepResults');
-    if (resultsStep.querySelector('.result-choices')) return;
+    if (resultsStep.querySelector('.price-talk')) {
+        const open = document.getElementById('desiredPriceInput');
+        if (open && !open.disabled) open.focus();
+        return;
+    }
     // GA4: the customer turned the offer down. Sent once per offer (the guard
     // above); the option they then pick is sent as rejection_option.
     trackEvent('offer_declined');
 
+    const a = state.answers;
+    const currency = curSym();
     const section = document.createElement('section');
-    section.className = 'result-choices';
+    section.className = 'result-choices price-talk';
     section.innerHTML = `
-<h4 class="result-subtitle">Not happy with the price? You have three other options.</h4>
+<form class="price-ask" onsubmit="submitDesiredPrice(event)" novalidate>
+  <label class="result-subtitle price-ask-label" for="desiredPriceInput">What price did you have in mind?</label>
+  <div class="price-ask-row">
+    <div class="money-input">
+      <span class="money-input-cur" aria-hidden="true">${currency}</span>
+      <input type="text" inputmode="numeric" autocomplete="off" class="form-input" id="desiredPriceInput"
+        aria-label="The price you had in mind, in ${currency}" aria-describedby="desiredPriceError">
+    </div>
+    <button type="submit" class="btn btn-primary" id="desiredPriceBtn">See what we can do</button>
+  </div>
+  <p class="field-msg form-error" id="desiredPriceError" role="alert"></p>
+</form>
+<div id="priceTalkAnswer" aria-live="polite"></div>
+<button type="button" class="btn-link" id="otherOptionsLink" onclick="showOtherOptions()">See my other options instead</button>`;
+
+    const offerCard = resultsStep.querySelector('.result--offer');
+    if (offerCard) offerCard.insertAdjacentElement('afterend', section);
+    else resultsStep.appendChild(section);
+
+    // Their step 3 asking price, when it is more than we offered.
+    const input = document.getElementById('desiredPriceInput');
+    if (input) {
+        input.placeholder = MARKET.copy.pricePlaceholder || '';
+        if (a.price && a.price > shownOfferAmount()) input.value = String(Math.round(a.price));
+    }
+    section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (quiet !== true) addChatMessage('bot', 'No problem. What price did you have in mind? Enter it on the page, or type it here.');
+}
+
+function submitDesiredPrice(event) {
+    if (event) event.preventDefault();
+    const input = document.getElementById('desiredPriceInput');
+    const err = document.getElementById('desiredPriceError');
+    const price = parsePrice(input ? input.value : '');
+    if (!price || price <= 0) {
+        if (err) err.textContent = `Enter the price you had in mind in ${curSym()}, ${MARKET.copy.pricePlaceholder}.`;
+        if (input) input.focus();
+        return;
+    }
+    if (err) err.textContent = '';
+    addChatMessage('user', `I had ${curSym()} ${formatKES(price)} in mind`);
+    answerDesiredPrice(price);
+}
+
+/**
+ * The one improved offer. Shows it with an accept button and the other
+ * options under it. Nothing is agreed here: the accept button calls
+ * acceptOffer, which only confirms once the server has stored the deal.
+ */
+function answerDesiredPrice(price) {
+    const data = state.evaluation || {};
+    const neg = state.negotiation;
+    const currency = curSym();
+    const shown = shownOfferAmount();
+    const answer = improvedOfferFor(price, shown, data.opening_offer, data.acquisition_ceiling, MARKET.roundStep);
+    const improved = answer.amount > shown;
+
+    // One improvement only: the question is answered and locked.
+    neg.round = 1;
+    neg.counters = [price];
+    neg.offers = [shown, answer.amount];
+    neg.status = 'improved';
+    neg.customerPrice = price;
+    neg.improvedOffer = improved ? answer.amount : null;
+
+    const input = document.getElementById('desiredPriceInput');
+    const btn = document.getElementById('desiredPriceBtn');
+    if (input) { input.value = formatKES(price); input.disabled = true; }
+    if (btn) btn.disabled = true;
+
+    const money = `${currency} ${formatKES(answer.amount)}`;
+    const lead = {
+        match: 'We can do',
+        cap: 'The most we can offer is',
+        covered: 'Our offer already covers that',
+    }[answer.kind];
+    const box = document.getElementById('priceTalkAnswer');
+    if (box) {
+        box.innerHTML = `
+<div class="reoffer">
+  <p class="reoffer-lead">${lead}</p>
+  <p class="reoffer-amount">${money}</p>
+  <button type="button" class="btn btn-primary btn-block btn-accept" onclick="acceptOffer(${answer.amount})">Accept ${money}</button>
+</div>`;
+    }
+    if (improved) updateOfferCard(answer.amount);
+    showOtherOptions('Still not right? You have other options.');
+
+    const chatLine = {
+        match: `We can do <strong>${money}</strong>.`,
+        cap: `The most we can offer is <strong>${money}</strong>.`,
+        covered: `Our offer of <strong>${money}</strong> already covers that.`,
+    }[answer.kind];
+    addChatMessage('bot', `${chatLine} Tap Accept to take it. Still not right? You have other options on the page.`);
+    saveState();
+}
+
+/** Keep the offer card in step with the improved offer shown under it. */
+function updateOfferCard(newOffer) {
+    const card = document.querySelector('.result--offer');
+    if (!card) return;
+    const money = `${curSym()} ${formatKES(newOffer)}`;
+    const eyebrow = card.querySelector('.result-eyebrow');
+    if (eyebrow) eyebrow.textContent = 'Your improved GreenBay offer';
+    const amountEl = card.querySelector('.result-amount');
+    if (amountEl) amountEl.textContent = money;
+    const acceptBtn = card.querySelector('.btn-accept');
+    if (acceptBtn) {
+        acceptBtn.textContent = `Accept ${money}`;
+        acceptBtn.setAttribute('onclick', `acceptOffer(${newOffer})`);
+    }
+}
+
+/* ---------- The three other options ---------- */
+const REJECTION_LABELS = {
+    A: 'List it on GreenBay at my price',
+    B: '10/90 split',
+    C: 'Talk to our team',
+};
+
+function showOtherOptions(heading) {
+    const section = document.querySelector('.price-talk');
+    if (!section) return;
+    const link = document.getElementById('otherOptionsLink');
+    if (link) link.remove();
+    let panel = document.getElementById('otherOptions');
+    if (!panel) {
+        panel = document.createElement('div');
+        panel.id = 'otherOptions';
+        panel.className = 'other-options';
+        section.appendChild(panel);
+    }
+    if (typeof heading === 'string' && heading) panel.dataset.heading = heading;
+
+    const data = state.evaluation || {};
+    const currency = curSym();
+    const offer = data.opening_offer || 0;
+    const upfront = Math.round(offer * 0.10 / 100) * 100;
+    const balance = Math.round(offer * 0.90 / 100) * 100;
+    panel.innerHTML = `
+<h4 class="result-subtitle">${escapeHtml(panel.dataset.heading || 'You have other options.')}</h4>
 <div class="choice-list">
-  <button type="button" class="choice-card" onclick="selectRejectionOption('A')">
+  <button type="button" class="choice-card choice-card--feature" onclick="openListingForm()">
     ${ICON('i-tag', 'choice-icon')}
-    <span class="choice-text"><strong class="choice-title">Option A: consignment</strong>
-      <span class="choice-desc">We list your ${escapeHtml(a.brand || '')} ${CATEGORY_NAMES[a.category] || ''} on our marketplace at your price and handle listing, marketing and enquiries.</span></span>
-  </button>
-  <button type="button" class="choice-card" onclick="selectRejectionOption('B')">
-    ${ICON('i-cash', 'choice-icon')}
-    <span class="choice-text"><strong class="choice-title">Option B: 10/90 split</strong>
-      <span class="choice-desc">${currency} ${formatKES(upfront)} when we collect it, then ${currency} ${formatKES(balance)} when it sells (within 90 days).</span></span>
+    <span class="choice-text"><span class="choice-kicker">Keep your price</span>
+      <strong class="choice-title">${REJECTION_LABELS.A}</strong>
+      <span class="choice-desc">It stays with you until it sells. You receive ${LISTING_KEEPS_PCT}% and GreenBay keeps a ${LISTING_COMMISSION_PCT}% platform fee.</span>
+      <span class="choice-cta">Set my price ${ICON('i-arrow')}</span></span>
   </button>
   <button type="button" class="choice-card" onclick="selectRejectionOption('C')">
     ${ICON('i-team', 'choice-icon')}
-    <span class="choice-text"><strong class="choice-title">Option C: talk to our team</strong>
-      <span class="choice-desc">Speak to a GreenBay specialist on WhatsApp about your options.</span></span>
+    <span class="choice-text"><strong class="choice-title">${REJECTION_LABELS.C}</strong>
+      <span class="choice-desc">We send your details to our ${escapeHtml(MARKET.name)} team so they can call you. You can also message them on WhatsApp.</span></span>
   </button>
-</div>`;
-    resultsStep.appendChild(section);
-    section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    addChatMessage('bot', 'No problem. Here are three other ways we can work with you.');
+  <button type="button" class="choice-card" onclick="selectRejectionOption('B')">
+    ${ICON('i-cash', 'choice-icon')}
+    <span class="choice-text"><strong class="choice-title">${REJECTION_LABELS.B}</strong>
+      <span class="choice-desc">${currency} ${formatKES(upfront)} when we collect it, then ${currency} ${formatKES(balance)} when it sells (within 90 days).</span></span>
+  </button>
+</div>
+<p class="field-msg form-error" id="optionError" role="alert"></p>`;
+    if (heading !== false) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-async function selectRejectionOption(option) {
-    const data = state.evaluation || {};
-    const currency = data.currency_code || MARKET.currency;
-    const a = state.answers;
+function setOptionsBusy(busy) {
+    document.querySelectorAll('#otherOptions .choice-card').forEach(card => { card.disabled = !!busy; });
+}
 
-    addChatMessage('user', `I'd like option ${option}`);
+/* ---------- Option: list it on GreenBay at my price ---------- */
+function listingSplitText(price) {
+    const currency = curSym();
+    if (!price || price <= 0) {
+        return `You receive ${LISTING_KEEPS_PCT}% of your price when it sells. GreenBay keeps a ${LISTING_COMMISSION_PCT}% platform fee.`;
+    }
+    const fee = Math.round(price * LISTING_COMMISSION_PCT) / 100;
+    return `If it sells at ${currency} ${formatKES(price)} you receive ${currency} ${formatKES(price - fee)}. GreenBay's ${LISTING_COMMISSION_PCT}% platform fee is ${currency} ${formatKES(fee)}.`;
+}
+
+function updateListingSplit() {
+    const input = document.getElementById('listingPrice');
+    const out = document.getElementById('listingSplit');
+    if (out) out.textContent = listingSplitText(parsePrice(input ? input.value : ''));
+}
+
+function openListingForm() {
+    const panel = document.getElementById('otherOptions');
+    if (!panel) return;
+    const a = state.answers;
+    const neg = state.negotiation;
+    const currency = curSym();
+    panel.innerHTML = `
+<div class="result result--listing">
+  <p class="result-eyebrow">List it on GreenBay</p>
+  <h3 class="result-title">Sell it at your price</h3>
+  <ol class="listing-points">
+    <li>The item stays with you until it sells.</li>
+    <li>When a buyer pays your price, you receive ${LISTING_KEEPS_PCT}%. GreenBay keeps a ${LISTING_COMMISSION_PCT}% platform fee.</li>
+    <li>We check in each week to confirm it is still available and in good condition.</li>
+  </ol>
+  <form id="listingForm" onsubmit="submitListingRequest(event)" novalidate>
+    <div class="form-group">
+      <label class="form-label" for="listingPrice">Your price (${currency})</label>
+      <input type="text" inputmode="numeric" autocomplete="off" class="form-input" id="listingPrice" oninput="updateListingSplit()" aria-describedby="listingSplit">
+      <p class="form-hint listing-split" id="listingSplit"></p>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="listingName">Your name</label>
+      <input type="text" autocomplete="name" maxlength="100" class="form-input" id="listingName">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="listingPhone">Phone number</label>
+      <input type="tel" inputmode="tel" autocomplete="tel" maxlength="30" class="form-input" id="listingPhone">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="listingEmail">Email <span class="form-optional">(optional)</span></label>
+      <input type="email" inputmode="email" autocomplete="email" maxlength="200" class="form-input" id="listingEmail">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="listingArea">Area or town</label>
+      <input type="text" autocomplete="address-level2" maxlength="200" class="form-input" id="listingArea">
+    </div>
+    <label class="check-row" for="listingConsent">
+      <input type="checkbox" id="listingConsent">
+      <span>I agree to a weekly check-in by call or WhatsApp while my item is listed.</span>
+    </label>
+    <p class="field-msg form-error" id="listingError" role="alert"></p>
+    <div class="result-actions">
+      <button type="submit" class="btn btn-primary btn-block" id="listingSubmitBtn">List my item</button>
+      <button type="button" class="btn btn-ghost btn-block" onclick="showOtherOptions()">Back to my options</button>
+    </div>
+  </form>
+</div>`;
+
+    // Prefilled through the DOM, never through the markup: a name is free text.
+    const price = neg.customerPrice || a.price || null;
+    document.getElementById('listingPrice').value = price ? String(Math.round(price)) : '';
+    document.getElementById('listingPrice').placeholder = MARKET.copy.pricePlaceholder || '';
+    document.getElementById('listingName').value = a.sellerName || '';
+    document.getElementById('listingPhone').value = a.sellerPhone || '';
+    document.getElementById('listingPhone').placeholder = MARKET.copy.phonePlaceholder || '';
+    updateListingSplit();
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    addChatMessage('bot', `List it at your price: the item stays with you until it sells, you receive ${LISTING_KEEPS_PCT}% and GreenBay keeps a ${LISTING_COMMISSION_PCT}% platform fee. Fill in the short form on the page.`);
+}
+
+/** The listing form's values, or the first thing wrong with them. */
+function readListingForm() {
+    const val = (id) => (document.getElementById(id)?.value || '').trim();
+    const price = parsePrice(val('listingPrice'));
+    // The best cash figure on the table: the offer, or the improved one.
+    const cash = Math.max(shownOfferAmount(), state.negotiation.improvedOffer || 0);
+    const email = val('listingEmail');
+    if (!price || price <= 0) return { error: 'Enter the price you want to sell at.', focus: 'listingPrice' };
+    if (price <= cash) {
+        return { error: `That is not more than our cash offer of ${curSym()} ${formatKES(cash)}. Accepting the offer pays you more.`, focus: 'listingPrice' };
+    }
+    if (val('listingName').length < 2) return { error: 'Enter your name.', focus: 'listingName' };
+    if (!isValidPhone(val('listingPhone'))) return { error: MARKET.copy.phoneError, focus: 'listingPhone' };
+    if (email && !/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(email)) {
+        return { error: 'Enter a valid email address, or leave it blank.', focus: 'listingEmail' };
+    }
+    if (val('listingArea').length < 2) return { error: 'Enter your area or town.', focus: 'listingArea' };
+    if (!document.getElementById('listingConsent')?.checked) {
+        return { error: 'Tick the box to agree to the weekly check-in.', focus: 'listingConsent' };
+    }
+    return {
+        body: {
+            customer_price: price,
+            contact_name: val('listingName'),
+            contact_phone: val('listingPhone'),
+            contact_email: email || null,
+            area: val('listingArea'),
+            weekly_checkin_consent: true,
+            improved_offer: state.negotiation.improvedOffer || null,
+        },
+    };
+}
+
+async function submitListingRequest(event) {
+    if (event) event.preventDefault();
+    const errEl = document.getElementById('listingError');
+    const btn = document.getElementById('listingSubmitBtn');
+    const form = readListingForm();
+    if (form.error) {
+        if (errEl) errEl.textContent = form.error;
+        document.getElementById(form.focus)?.focus();
+        return;
+    }
+    if (errEl) errEl.textContent = '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending your listing…'; }
+    trackEvent('rejection_option', { option: 'A' });
+
+    // The listing is only real once the server has stored it and answered
+    // with a reference. Anything else is shown as not saved.
+    let refusal = '';
+    try {
+        if (state.sessionId) {
+            const resp = await fetch(`${API_BASE}/tradein/${state.sessionId}/listing-request`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(form.body),
+            });
+            if (resp.ok) {
+                const result = await resp.json();
+                if (result && result.reference) {
+                    showListingConfirmed(result, form.body);
+                    saveState();
+                    return;
+                }
+            } else if (resp.status === 409 || resp.status === 422) {
+                const problem = await resp.json().catch(() => null);
+                if (problem && typeof problem.detail === 'string') refusal = problem.detail;
+            }
+        }
+    } catch (err) {
+        console.warn('Listing request API failed:', err);
+    }
+
+    if (btn) { btn.disabled = false; btn.textContent = 'List my item'; }
+    if (errEl) {
+        errEl.innerHTML = `${refusal ? escapeHtml(refusal) : 'We could not save your listing just now, so nothing has been recorded.'}
+ Please try again, or message us on <a href="https://wa.me/${MARKET.whatsapp}" target="_blank" rel="noopener">WhatsApp</a>.`;
+    }
+}
+
+function showListingConfirmed(result, sent) {
+    const a = state.answers;
+    const currency = result.currency || curSym();
+    const pct = Number(result.commission_pct);
+    const keeps = 100 - pct;
+    const waText = `Hi GreenBay, I asked to list my ${a.brand || ''} ${CATEGORY_NAMES[a.category] || ''} at ${currency} ${result.customer_price}. Reference: ${result.reference}. Name: ${sent.contact_name}. Phone: ${sent.contact_phone}`;
+    state.negotiation.status = 'listed';
+    setResultHeader('Listing request received');
+    const resultsStep = document.getElementById('stepResults');
+    resultsStep.innerHTML = `
+<div class="result result--listed">
+  <p class="result-eyebrow">Listing request received</p>
+  <h3 class="result-title">We have your listing request</h3>
+  <p class="result-note">Your reference is <strong>${escapeHtml(result.reference)}</strong>. Keep it for when our team contacts you.</p>
+  ${resultRows([
+        ['Item', evaluatedItemLabel()],
+        ['Your price', `${currency} ${formatKES(result.customer_price)}`],
+        [`You receive when it sells (${keeps}%)`, `<strong>${currency} ${formatKES(result.customer_receives)}</strong>`],
+        [`GreenBay platform fee (${pct}%)`, `${currency} ${formatKES(result.platform_fee)}`],
+        ['Contact', `${escapeHtml(sent.contact_name)} (${escapeHtml(sent.contact_phone)})`],
+        ['Reference', escapeHtml(result.reference)],
+    ])}
+  <div class="result-callout">
+    <p><strong>What happens next</strong></p>
+    <ol>
+      <li>Our ${escapeHtml(MARKET.name)} team contacts you to confirm the details and photos.</li>
+      <li>The item stays with you while it is listed.</li>
+      <li>We check in each week by call or WhatsApp. Tell us if you sell it elsewhere or want to change the price.</li>
+      <li>When a buyer pays your price, we send you ${keeps}% and keep the ${pct}% platform fee.</li>
+    </ol>
+  </div>
+  <div class="result-actions">
+    <a href="https://wa.me/${MARKET.whatsapp}?text=${encodeURIComponent(waText)}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-block">${ICON('i-chat')} Message our team</a>
+  </div>
+  ${newEvaluationLink()}
+</div>`;
+    resultsStep.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    addChatMessage('bot', `Your listing request is saved. Your reference is <strong>${escapeHtml(result.reference)}</strong>. Our ${escapeHtml(MARKET.name)} team will contact you to confirm the details, and we check in each week while it is listed.`);
+}
+
+/* ---------- Options: talk to our team, 10/90 split ---------- */
+async function selectRejectionOption(option) {
+    const neg = state.negotiation;
+    const a = state.answers;
+    const errEl = document.getElementById('optionError');
+
+    addChatMessage('user', escapeHtml(REJECTION_LABELS[option] || option));
     showTypingIndicator();
     trackEvent('rejection_option', { option: option });
+    setOptionsBusy(true);
+    if (errEl) errEl.textContent = '';
 
     try {
         if (state.sessionId) {
             const resp = await fetch(`${API_BASE}/tradein/${state.sessionId}/rejection-choice`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ option: option }),
+                body: JSON.stringify({
+                    option: option,
+                    customer_asking_price: neg.customerPrice || a.price || null,
+                    improved_offer: neg.improvedOffer || null,
+                }),
             });
             if (resp.ok) {
                 const result = await resp.json();
-                await sleep(800);
+                await sleep(400);
                 hideTypingIndicator();
-                addChatMessage('bot', escapeHtml(result.message || ''));
-
-                if (option === 'C') {
-                    const waMsg = encodeURIComponent(
-                        `Hi GreenBay, I'd like to discuss the trade-in offer for my ${a.brand} ${CATEGORY_NAMES[a.category] || a.category}. AI offered ${currency} ${data.opening_offer}. Name: ${a.sellerName}. Phone: ${a.sellerPhone}`
-                    );
-                    addChatMessage('bot', `<a href="https://wa.me/${MARKET.whatsapp}?text=${waMsg}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">Open WhatsApp</a>`);
-                }
-
-                const section = document.querySelector('.result-choices');
-                if (section) {
-                    section.innerHTML = `<div class="result-callout"><p><strong>Option ${option} recorded.</strong> ${escapeHtml(result.message || '')}</p></div>`;
-                }
+                showRejectionRecorded(option, result);
                 saveState();
                 return;
             }
@@ -1922,123 +2325,62 @@ async function selectRejectionOption(option) {
     }
 
     // Reaching here means the choice was NOT recorded. Saying "we've noted your
-    // preference" would be a promise nobody can act on: only 1 rejection exists
-    // across ~380 evaluations, which is what this silent fallthrough produces.
+    // preference" would be a promise nobody can act on, so say it was not saved.
     await sleep(500);
     hideTypingIndicator();
-    addChatMessage('bot', `I couldn't save that choice just now, so I won't tell you it's been noted.<br><br>
- Please tap your option again, or reach us on
+    setOptionsBusy(false);
+    const notSaved = `Please tap your option again, or reach us on
  <a href="https://wa.me/${MARKET.whatsapp}" target="_blank" rel="noopener">WhatsApp</a>
- and we'll pick it up from there.`);
+ and we'll pick it up from there.`;
+    if (errEl) errEl.innerHTML = `We could not save that choice just now, so nothing has been recorded. ${notSaved}`;
+    addChatMessage('bot', `I couldn't save that choice just now, so I won't tell you it's been noted.<br><br>${notSaved}`);
     saveState();
 }
 
-/* ============================================================
- NEGOTIATION (chat counter-offers)
- ============================================================ */
-function submitCounterFromInput() {
-    const input = document.getElementById('counterInput');
-    if (!input) return;
-    const price = parsePrice(input.value);
-    if (!price) {
-        addChatMessage('bot', `Please enter a valid price in ${curSym()} (e.g. "25000" or "25k").`);
-        return;
-    }
-    input.value = '';
-    submitCounterOffer(price);
-}
-
-async function submitCounterOffer(sellerCounter) {
-    addChatMessage('user', `I'd like ${curSym()} ${formatKES(sellerCounter)}`);
-    state.negotiation.counters.push(sellerCounter);
-
-    showTypingIndicator();
-    await sleep(1200);
-    hideTypingIndicator();
-
-    // The server's counter route is paused, so the rounds are worked out here
-    // from the ceiling the engine issued. Nothing is agreed in the browser: an
-    // accepted counter goes through acceptOffer, which records it on the
-    // server (and clamps it to that ceiling) before confirming anything.
+/** The confirmation for a recorded "talk to our team" or 10/90 choice. */
+function showRejectionRecorded(option, result) {
+    const data = state.evaluation || {};
     const neg = state.negotiation;
-    const lastOffer = neg.offers[neg.offers.length - 1] || state.evaluation.opening_offer;
-    const ceiling = neg.ceiling || state.evaluation.acquisition_ceiling;
-    const maxRounds = 3;
-    const stepPct = 0.05;
+    const a = state.answers;
+    const currency = curSym();
+    const offer = data.opening_offer || 0;
+    const reference = `GB-${escapeHtml(String(state.sessionId || '').slice(0, 8))}`;
+    const waLink = `https://wa.me/${MARKET.whatsapp}?text=${encodeURIComponent(
+        `Hi GreenBay, I'd like to discuss the trade-in offer for my ${a.brand || ''} ${CATEGORY_NAMES[a.category] || a.category}. AI offered ${currency} ${offer}. Name: ${a.sellerName}. Phone: ${a.sellerPhone}`
+    )}`;
+    const isSplit = option === 'B';
+    const rows = isSplit ? [
+        ['Item', evaluatedItemLabel()],
+        typeof result.upfront_amount === 'number' ? ['Paid when we collect it', `${currency} ${formatKES(result.upfront_amount)}`] : null,
+        typeof result.balance_amount === 'number' ? ['Paid when it sells', `${currency} ${formatKES(result.balance_amount)}`] : null,
+        ['Reference', reference],
+    ] : [
+        ['Item', evaluatedItemLabel()],
+        ['Our offer', `${currency} ${formatKES(offer)}`],
+        neg.improvedOffer ? ['Improved offer', `${currency} ${formatKES(neg.improvedOffer)}`] : null,
+        neg.customerPrice ? ['Your price', `${currency} ${formatKES(neg.customerPrice)}`] : null,
+        ['Contact', `${escapeHtml(a.sellerName)} (${escapeHtml(a.sellerPhone)})`],
+        ['Reference', reference],
+    ];
 
-    neg.round++;
-
-    let decision, systemOffer, reason;
-
-    if (neg.round > maxRounds) {
-        decision = 'decline';
-        systemOffer = lastOffer;
-        reason = 'That was our last round.';
-    } else if (sellerCounter <= lastOffer) {
-        decision = 'accept';
-        systemOffer = sellerCounter;
-        reason = 'Your price is at or below our offer.';
-    } else if (sellerCounter <= ceiling) {
-        decision = 'accept';
-        systemOffer = sellerCounter;
-        reason = 'Your price is within what we can pay.';
-    } else if (sellerCounter > ceiling * 1.5) {
-        decision = 'decline';
-        systemOffer = lastOffer;
-        reason = 'That is well above what we can pay for this unit.';
-    } else {
-        decision = 'counter';
-        systemOffer = Math.min(ceiling, lastOffer + (ceiling - lastOffer) * stepPct);
-        systemOffer = Math.round(systemOffer / 100) * 100;
-        reason = 'We can move a little.';
-    }
-
-    handleNegotiationResponse({
-        round_number: neg.round,
-        decision,
-        system_offer: systemOffer,
-        ceiling,
-        reason,
-        rounds_remaining: Math.max(0, maxRounds - neg.round),
-    });
-}
-
-function handleNegotiationResponse(data) {
-    const neg = state.negotiation;
-    neg.round = data.round_number;
-    neg.offers.push(data.system_offer);
-
-    if (data.decision === 'accept') {
-        // Not 'accepted' yet: acceptOffer sets that only once the server has
-        // recorded the deal, and says so plainly if it could not.
-        neg.status = 'pending';
-        addChatMessage('bot', `${curSym()} ${formatKES(data.system_offer)} works for us. Let me lock that in…`);
-        acceptOffer(data.system_offer);
-
-    } else if (data.decision === 'decline') {
-        neg.status = 'declined';
-        addChatMessage('bot', `We can't go above ${curSym()} ${formatKES(data.system_offer)} for this unit. ${data.reason} Our offer stands for 7 days if you change your mind.`);
-        showNoDeal(data.system_offer);
-
-    } else {
-        const urgency = data.rounds_remaining === 0
-            ? `<br><br>This is the most we can offer for this unit.`
-            : '';
-        addChatMessage('bot', `The best we can do is <strong>${curSym()} ${formatKES(data.system_offer)}</strong>. ${data.reason}${urgency}<br><br>Does that work for you?`);
-        updateOfferCard(data.system_offer, data.rounds_remaining);
-    }
-
-    saveState();
-}
-
-function updateOfferCard(newOffer) {
-    const amountEl = document.querySelector('.result-amount');
-    if (amountEl) amountEl.textContent = `${curSym()} ${formatKES(newOffer)}`;
-
-    const acceptBtn = document.querySelector('.btn-accept');
-    if (acceptBtn) {
-        acceptBtn.textContent = `Accept ${curSym()} ${formatKES(newOffer)}`;
-        acceptBtn.setAttribute('onclick', `acceptOffer(${newOffer})`);
+    neg.status = 'declined';
+    setResultHeader(isSplit ? '10/90 split' : 'Talk to our team');
+    const resultsStep = document.getElementById('stepResults');
+    resultsStep.innerHTML = `
+<div class="result result--handoff">
+  <p class="result-eyebrow">${isSplit ? '10/90 split' : 'Talk to our team'}</p>
+  <h3 class="result-title">${isSplit ? 'Your 10/90 split is recorded' : 'Your request is with our team'}</h3>
+  <p class="result-note">${escapeHtml(result.message || '')}</p>
+  ${resultRows(rows)}
+  <div class="result-actions">
+    <a href="${waLink}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-block">${ICON('i-chat')} Open WhatsApp</a>
+  </div>
+  ${newEvaluationLink()}
+</div>`;
+    resultsStep.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    addChatMessage('bot', escapeHtml(result.message || ''));
+    if (!isSplit) {
+        addChatMessage('bot', `<a href="${waLink}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">Open WhatsApp</a>`);
     }
 }
 
@@ -2061,9 +2403,10 @@ async function acceptOffer(amount) {
             const resp = await fetch(`${API_BASE}/tradein/${state.sessionId}/accept-offer`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                // Send the amount actually shown to the customer; after a
-                // negotiation it differs from the original opening offer.
-                body: JSON.stringify({ accepted_amount: amount }),
+                // Send the amount actually shown to the customer; after the
+                // improved offer it differs from the original opening offer.
+                // The server clamps it, with the price the customer named.
+                body: JSON.stringify({ accepted_amount: amount, customer_price: state.negotiation.customerPrice || null }),
             });
             if (resp.ok) {
                 const data = await resp.json();
@@ -2295,23 +2638,6 @@ async function loadRelatedProducts(category) {
     } catch (e) {
         console.log('Related products load failed (non-critical):', e);
     }
-}
-
-function showNoDeal(lastOffer) {
-    const a = state.answers;
-    setResultHeader('Your offer');
-    const resultsStep = document.getElementById('stepResults');
-    resultsStep.innerHTML = `
-<div class="result result--offer">
-  <p class="result-eyebrow">Offer stands for 7 days</p>
-  <div class="result-amount">${curSym()} ${formatKES(lastOffer)}</div>
-  <p class="result-sub">for your ${escapeHtml(a.brand || '')} ${CATEGORY_NAMES[a.category] || ''}</p>
-  <div class="result-actions">
-    <button type="button" class="btn btn-primary btn-block btn-accept" onclick="acceptOffer(${lastOffer})">Accept ${curSym()} ${formatKES(lastOffer)}</button>
-    <a href="https://wa.me/${MARKET.whatsapp}?text=${encodeURIComponent(`Hi GreenBay, I got an offer of ${curSym()} ${lastOffer} for my ${a.brand} ${CATEGORY_NAMES[a.category]}`)}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-block">${ICON('i-chat')} Talk to our team</a>
-  </div>
-  ${newEvaluationLink()}
-</div>`;
 }
 
 /* ============================================================
