@@ -512,7 +512,7 @@ class TestNewPriceCeiling:
                 p = price_item(cat, new, age, grade, asking=ask, asking_mode=mode)
                 cap = new * vp.new_price_ceiling_share(cat)
                 assert p.offer <= max(cap, vp.MIN_OFFER_KES) + 1e-6, (cat, new, age, grade, mode, ask)
-                assert p.ceiling <= max(cap, p.offer) + 500, (cat, new, age, grade, mode, ask)
+                assert p.ceiling <= max(cap, p.offer) + 1e-6, (cat, new, age, grade, mode, ask)
 
 
 # ---------------------------------------------------------------------------

@@ -624,8 +624,16 @@ class PolicyPrice:
     notes: list[str] = field(default_factory=list)
 
 
+def _round_down_to_cap(rounded: float, cap: float, round_step: float | None) -> float:
+    """*rounded* unless rounding up carried it over *cap*: then the step below the cap."""
+    if cap <= 0 or rounded <= cap:
+        return rounded
+    step = float(round_step) if round_step else (500.0 if rounded > ROUND_TIER_KES else 100.0)
+    return float(math.floor(cap / step + 1e-9) * step)
+
+
 def finish_offer(raw: float, *, asking: float | None, cap: float, round_step: float | None,
-            kes_scale: float) -> tuple[float, bool]:
+                 kes_scale: float) -> tuple[float, bool]:
     """Safety ceiling, rounding, minimum, and never above the ask. Returns (offer, capped)."""
     capped = cap > 0 and raw > cap
     offer = min(raw, cap) if cap > 0 else raw
@@ -633,11 +641,10 @@ def finish_offer(raw: float, *, asking: float | None, cap: float, round_step: fl
         # The ask is paid in full, to the shilling: rounding 10,200 down to
         # 10,000 would not be "your price".
         return float(asking), bool(capped)
-    offer = max(round_offer(offer, round_step), minimum_offer(round_step, kes_scale))
-    if cap > 0 and offer > cap:
-        # Rounding up must not lift the figure over the safety ceiling.
-        step = float(round_step) if round_step else (500.0 if offer > ROUND_TIER_KES else 100.0)
-        offer = max(math.floor(cap / step + 1e-9) * step, minimum_offer(round_step, kes_scale))
+    lowest = minimum_offer(round_step, kes_scale)
+    offer = max(round_offer(offer, round_step), lowest)
+    # Rounding up must not lift the figure over the safety ceiling.
+    offer = max(_round_down_to_cap(offer, cap, round_step), lowest)
     if asking and asking > 0:
         offer = min(offer, float(asking))
     return float(offer), bool(capped)
@@ -682,16 +689,18 @@ def price_item(category: str | None, new_price: float, age_years: float | None, 
     share = new_price_ceiling if new_price_ceiling is not None else new_price_ceiling_share(category)
     cap = max(float(new_price or 0.0), 0.0) * share
     offer_cap_only, capped_a = finish_offer(cap_only["offer"], asking=asking, cap=cap,
-                                       round_step=round_step, kes_scale=kes_scale)
+                                            round_step=round_step, kes_scale=kes_scale)
     offer_blend, capped_b = finish_offer(blend["offer"], asking=asking, cap=cap,
-                                    round_step=round_step, kes_scale=kes_scale)
+                                         round_step=round_step, kes_scale=kes_scale)
     offer = offer_blend if mode == "blend" else offer_cap_only
     capped = capped_b if mode == "blend" else capped_a
 
     ceiling_raw = acquisition_ceiling(value, asking, pre)
     if cap > 0:
         ceiling_raw = min(ceiling_raw, cap)
-    ceiling = round_offer(ceiling_raw, round_step)
+    # Rounded like an offer, and like an offer never rounded up over the
+    # new-price ceiling: the improved offer is held under this figure.
+    ceiling = _round_down_to_cap(round_offer(ceiling_raw, round_step), cap, round_step)
     if asking and asking > 0:
         ceiling = min(ceiling, float(asking))
     ceiling = max(ceiling, offer)
