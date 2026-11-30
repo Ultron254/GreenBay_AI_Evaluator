@@ -981,6 +981,11 @@ def compute_valuation(
             f"the two new-price sources differ by 25 to 60% and the figure is over {money(uncertain_limit)}"
         )
         guardrails_fired.append("new_price_uncertain")
+    if vp.canonical_category(category) not in vp.AUTO_OFFER_CATEGORIES:
+        reasons.append(
+            "GreenBay has no purchase history for this kind of item, so a person sets the price"
+        )
+        guardrails_fired.append("category_without_evidence")
     if age > vp.MAX_AUTO_AGE_YEARS:
         reasons.append(
             f"the item is {age:.1f} years old: over {vp.MAX_AUTO_AGE_YEARS:.0f} years there is "

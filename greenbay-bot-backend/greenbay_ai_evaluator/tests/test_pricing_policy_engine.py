@@ -857,3 +857,35 @@ class TestJustification:
         guess = run(policy, price_verification=None, retail_price_is_guess=True)
         assert "NOT VERIFIED, this is the wizard's guess for the category" in guess.pricing_justification
         assert "WHO DECIDES: a person." in guess.pricing_justification
+
+
+class TestCategoriesWithoutPurchaseHistory:
+    """GreenBay's 63 purchases are fridges, TVs, washing machines, cookers and
+    microwaves. Anything else has no evidence behind the formula's figure (the
+    replay had the engine quoting 24,000 on phones filed under "other")."""
+
+    def _result(self, category):
+        from greenbay_ai_evaluator.engine.offer_engine import PricingPolicyData, compute_valuation
+        policy = PricingPolicyData(category=category, margin_pct=0.15, max_offer_pct=0.70,
+                                   walkaway_pct=0.45, brand_premium_json={}, condition_multiplier_json={})
+        return compute_valuation(
+            category=category, brand="Samsung", model="X1", age_years=1.0, condition_grade="B",
+            condition_score=75.0, defects=[], seller_asking_price=None, image_quality_score=85.0,
+            risk_score=20.0, comparables=[], pricing_policy=policy, retail_price=30_000.0,
+            price_verification={"reconciled_price": 30_000, "internet_new_price": 30_000,
+                                "new_price_verified": True, "num_real_sources": 2,
+                                "num_sources": 2, "sources": []},
+        )
+
+    def test_an_item_outside_the_bought_categories_goes_to_a_person(self):
+        for category in ("other", "small_kitchen", "audio", "water_dispenser"):
+            result = self._result(category)
+            assert result.decision == "review", category
+            assert "category_without_evidence" in result.guardrails_fired
+            assert result.indicative_offer and result.indicative_offer > 0
+
+    def test_the_bought_categories_and_their_aliases_still_get_an_instant_offer(self):
+        for category in ("refrigerator", "tv_monitor", "tv", "washing_machine", "cooker_oven", "microwave"):
+            result = self._result(category)
+            assert "category_without_evidence" not in result.guardrails_fired, category
+            assert result.decision != "review", category

@@ -148,6 +148,13 @@ ROUND_TIER_KES: float = 5000.0      # rounding: 500 from here upward, 100 below
 DEFAULT_AUTO_OFFER_MAX_KES: float = 40000.0   # GreenBay has never paid more than 38,000 for one item
 UNCERTAIN_PRICE_REVIEW_KES: float = 15000.0   # a flagged new price goes to a person above this offer
 MAX_AUTO_AGE_YEARS: float = 5.0     # seven human prices exist over 3 years, none over 5
+# Categories GreenBay has bought often enough to check the formula against
+# (63 purchases: fridges, TVs, washing machines, cookers, microwaves). Anything
+# else is priced by a person: the replay had the engine quoting 24,000 to 26,500
+# on phones filed under "other", with no purchase behind the figure.
+AUTO_OFFER_CATEGORIES: frozenset[str] = frozenset({
+    "refrigerator", "tv_monitor", "washing_machine", "cooker_oven", "microwave",
+})
 
 # Matrix rows are BUY prices (base_max equals a recorded purchase cost in 85% of rows), each
 # one past deal. A model match is weak evidence; a size-band match is none.
