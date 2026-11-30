@@ -60,6 +60,12 @@
         image_quality_penalty: 'Poor photos, 5% off', risk_ceiling_cut: 'Risk, ceiling cut', historical_floor: 'Raised to the team history floor',
         historical_ceiling: 'Capped by team history', new_price_ceiling: 'Capped as a share of new', new_price_floor: 'Raised to the new price floor',
         asking_cap: 'Capped at the asking price', margin_backstop: 'Capped to keep a margin', category_guess_confidence_cap: 'Priced from a category guess',
+        // Value policy (Nov 2026). The first row above is from older evaluations.
+        matrix_evidence: 'Matrix row for this model blended in', min_path_floor: 'Held at 85% of the value target',
+        asking_lift: 'Lifted by the asking price', list_price_alert: 'Offer above 80% of our list price',
+        new_price_conflict: 'Price sources far apart', new_price_needs_second_source: 'High price from one source',
+        new_price_uncertain: 'Price sources differ', age_over_limit: 'Over 5 years old', functional_fault: 'Fault reported',
+        poor_photos: 'Poor photos', ask_under_half_value: 'Asking under half our value', auto_offer_limit: 'Over the auto-offer limit',
     };
     let markets = [];
 
@@ -223,7 +229,15 @@
             ['reference_lookups', 'Our sheets'], ['engine', 'Engine'], ['persistence', 'Saving'], ['total', 'Whole evaluation']]
             .filter(([k]) => t[k] != null).map(([k, label]) => `${label} ${seconds(t[k])}`).join(' · ');
         const guards = (s.guardrails_fired || []).map(g => tag('', GUARD[g] || g)).join(' ') || 'None';
+        // Value policy (Nov 2026): absent on older evaluations.
+        const pol = s.policy || {};
+        const why = (pol.review_reasons || []).map(r => `<li>${esc(r)}</li>`).join('');
+        const level = pol.preset ? [pol.preset, pol.tv_preset && pol.tv_preset !== pol.preset ? `TVs ${pol.tv_preset}` : '',
+            pol.asking_price_mode === 'blend' ? 'asking price lifts the offer' : 'asking price as a cap only'].filter(Boolean).join(', ') : '';
         return `<dl class="o-kv">
+                ${level ? `<dt>Pricing level</dt><dd>${esc(level)}</dd>` : ''}
+                ${pol.value_target != null ? `<dt>Value target</dt><dd>${esc(money(pol.value_target, cur))}</dd>` : ''}
+                ${why ? `<dt>Why a person decides</dt><dd><ul>${why}</ul></dd>` : ''}
                 <dt>Base value</dt><dd>${esc(money((s.base_value || {}).value, cur))} from ${esc(String((s.base_value || {}).source || 'unknown').replace(/_/g, ' '))}</dd>
                 <dt>New price used</dt><dd>${esc(money(src.new_price_estimate, cur))}</dd>
                 <dt>Gemini</dt><dd>${esc(money((src.gemini || {}).new_price, cur, 'No price'))}</dd>

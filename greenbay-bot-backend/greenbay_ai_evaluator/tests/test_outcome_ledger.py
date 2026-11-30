@@ -1283,6 +1283,14 @@ class TestOpsPage:
         assert "<script>" not in self.html  # no inline script at all
         assert 'name="viewport"' in self.html
 
+    def test_every_rule_the_engine_can_name_has_a_label(self):
+        names = set(re.findall(r'guardrails_fired\.append\("([a-z_0-9]+)"\)', inspect.getsource(offer_engine)))
+        assert len(names) >= 12
+        for name in names:
+            assert f"{name}: '" in self.js, name
+        assert "Why a person decides" in self.js and "Value target" in self.js and "Pricing level" in self.js
+        assert _EM_DASH not in self.js
+
     def test_every_action_sends_a_name(self):
         assert self.js.count("const who = actor();") == 2  # the quick price box and the drawer forms
         assert "json: { actor: who, price }" in self.js and "const json = { actor: who };" in self.js
