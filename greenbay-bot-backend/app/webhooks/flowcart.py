@@ -333,7 +333,7 @@ def process_message(session: dict, text: str, media_url: str | None) -> dict:
         eval_result = _call_evaluator(session)
 
         if eval_result:
-            offer = eval_result.get("opening_offer", 0)
+            offer = eval_result.get("opening_offer") or 0
             session["evaluation"] = eval_result
             session["evaluation_session_id"] = eval_result.get("session_id")
             session["state"] = ConvoState.NEGOTIATING
@@ -346,15 +346,29 @@ def process_message(session: dict, text: str, media_url: str | None) -> dict:
 
             _eval_currency = eval_result.get("currency_code", "KES")
 
-            # v6: If confidence < 80%, route to human review
-            if eval_result.get("confidence_score", 0) < 80 or eval_result.get("decision") == "review":
+            # A person decides (30 Nov 2026). The evaluator sends no figure for
+            # anything but an offer it may show (decision accept, negotiate or
+            # decline at a confidence of 80 or more), so there is nothing to
+            # quote, nothing to accept and nothing to split: the customer is
+            # told a specialist will call, with no figure and no score, and
+            # the conversation ends here instead of moving on to "Accept".
+            _decision = str(eval_result.get("decision") or "")
+            _offer_shown = (
+                _decision in ("accept", "negotiate", "decline")
+                and (eval_result.get("confidence_score") or 0) >= 80
+                and offer > 0
+            )
+            if not _offer_shown:
+                session["state"] = ConvoState.DEAL_CLOSED
+                _next = (
+                    "A specialist on our team will look at your item, confirm your offer and call you."
+                    if _decision == "review"
+                    else "Our team will look at this one with you directly and will call you."
+                )
                 return {
                     "text": (
                         f"🔍 Analyzing your {session['answers'].get('brand', 'appliance')}...\n\n"
-                        f"Thank you for submitting your appliance for evaluation. "
-                        f"Our specialist team is reviewing your item to ensure you "
-                        f"get the best possible offer. We'll be in touch shortly.\n\n"
-                        f"📊 Confidence: {eval_result.get('confidence_score', 0):.0f}%\n"
+                        f"Thank you for sending your appliance. {_next}\n\n"
                         f"Ref: GB-{eval_result.get('session_id', session['session_id'])}"
                     ),
                 }
@@ -402,8 +416,17 @@ def process_message(session: dict, text: str, media_url: str | None) -> dict:
 
     if current_state == ConvoState.NEGOTIATING:
         eval_data = session.get("evaluation", {})
-        offer = eval_data.get("opening_offer", 0) if isinstance(eval_data, dict) else eval_data
+        offer = (eval_data.get("opening_offer") or 0) if isinstance(eval_data, dict) else (eval_data or 0)
         _neg_currency = eval_data.get("currency_code", "KES") if isinstance(eval_data, dict) else "KES"
+        if not offer:
+            # No offer was made (a person decides), so there is nothing to
+            # accept or split here. Never reached from the step above, which
+            # ends such a conversation; kept so a missing figure can never
+            # become "Deal confirmed".
+            session["state"] = ConvoState.DEAL_CLOSED
+            return {
+                "text": "A specialist on our team will confirm your offer and call you. 💚",
+            }
 
         if "accept" in text_lower or "yes" in text_lower or "deal" in text_lower:
             session["state"] = ConvoState.DEAL_CLOSED

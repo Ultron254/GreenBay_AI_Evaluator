@@ -464,6 +464,84 @@ class TestWizardShowsNoFigureOnReview:
 
 
 # ---------------------------------------------------------------------------
+# The WhatsApp flow (app/webhooks/flowcart.py) calls the same evaluate route
+# ---------------------------------------------------------------------------
+class TestWhatsAppFlowShowsNoFigureEither:
+    """It used to answer a review with the confidence score, stay in the
+    "negotiating" state, and confirm a deal at the guide figure if the customer
+    then typed "accept". The evaluate route now sends it no figure for such an
+    item, so the flow has to end the conversation instead."""
+
+    def _session(self, flowcart, **answers):
+        return {
+            "session_id": "wa_test000001", "phone": "254712345678", "state": flowcart.ConvoState.PRICE_ASK,
+            "language": "en", "answers": {"brand": "Samsung", "category": "refrigerator", **answers},
+            "photos": [], "evaluation": None,
+        }
+
+    def _answer(self, monkeypatch, result, text="make me an offer"):
+        from app.webhooks import flowcart
+
+        monkeypatch.setattr(flowcart, "_call_evaluator", lambda session: dict(result))
+        session = self._session(flowcart)
+        return flowcart, session, flowcart.process_message(session, text, None)
+
+    def _no_offer(self, decision, confidence):
+        return {"session_id": "5ffb52e9-99da-49b2-a6d9-d98228ee0060", "decision": decision,
+                "confidence_score": confidence, "opening_offer": None, "acquisition_ceiling": None,
+                "estimated_resale_value": None, "walkaway_limit": None, "price_verification": None,
+                "currency_code": "KES", "condition_grade": "B"}
+
+    @pytest.mark.parametrize("decision,confidence", [
+        ("review", 34.2), ("review", 75.0), ("redirect_to_agents", 86.0), ("reject", 90.0), ("negotiate", 60.0),
+    ])
+    def test_a_person_decides_no_figure_no_score_and_the_conversation_ends(self, monkeypatch, decision, confidence):
+        flowcart, session, reply = self._answer(monkeypatch, self._no_offer(decision, confidence))
+        text = reply["text"]
+        assert "call you" in text and "buttons" not in reply
+        assert "Confidence" not in text and "%" not in text and "KES" not in text
+        assert not re.search(r"\d{3,}", text.replace("5ffb52e9-99da-49b2-a6d9-d98228ee0060", ""))
+        for promise in ("shortly", "within", "24 hours"):
+            assert promise not in text
+        assert EM_DASH not in text
+        assert session["state"] == flowcart.ConvoState.DEAL_CLOSED
+        if decision == "review":
+            assert "A specialist on our team will look at your item, confirm your offer and call you." in text
+
+    def test_typing_accept_afterwards_confirms_nothing(self, monkeypatch):
+        flowcart, session, _ = self._answer(monkeypatch, self._no_offer("review", 34.2))
+        posted = []
+        import requests
+
+        monkeypatch.setattr(requests, "post", lambda *a, **k: posted.append(a))
+        reply = flowcart.process_message(session, "accept", None)
+        assert "Deal confirmed" not in reply["text"] and "Amount" not in reply["text"]
+        assert posted == []   # the accept route is not even called
+
+    def test_a_missing_figure_can_never_become_a_deal(self):
+        from app.webhooks import flowcart
+
+        session = self._session(flowcart)
+        session["state"] = flowcart.ConvoState.NEGOTIATING
+        for evaluation in ({"opening_offer": None, "currency_code": "KES"}, {"currency_code": "KES"}, {}, None):
+            session["state"] = flowcart.ConvoState.NEGOTIATING
+            session["evaluation"] = evaluation
+            for typed in ("accept", "not happy", "2", "hello"):
+                session["state"] = flowcart.ConvoState.NEGOTIATING
+                reply = flowcart.process_message(session, typed, None)
+                assert "Deal confirmed" not in reply["text"] and "upfront" not in reply["text"], (evaluation, typed)
+                assert "confirm your offer and call you" in reply["text"]
+
+    def test_an_offer_is_still_shown_as_before(self, monkeypatch):
+        flowcart, session, reply = self._answer(monkeypatch, {
+            "session_id": "5ffb52e9-99da-49b2-a6d9-d98228ee0060", "decision": "negotiate",
+            "confidence_score": 86.0, "opening_offer": 21000.0, "currency_code": "KES", "condition_grade": "B",
+            "price_verification": {"num_sources": 2}})
+        assert "*KES 21,000*" in reply["text"] and reply["buttons"]
+        assert session["state"] == flowcart.ConvoState.NEGOTIATING
+
+
+# ---------------------------------------------------------------------------
 # The deploy check asserts the new behaviour honestly, for all three markets
 # ---------------------------------------------------------------------------
 @pytest.fixture
