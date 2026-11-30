@@ -4,9 +4,14 @@ Runs INSIDE the app container (python + requests are there) against
 http://localhost:9100, so it exercises the real stack:
 
   1. the three country portals (/app/ke, /app/ug, /app/ng) serve the wizard;
-  2. one ZZSMOKE evaluation per market: priced, in the right currency, and
-     Uganda/Nigeria routed to a person;
-  3. each evaluation is readable back from Postgres (GET /tradein/{id});
+  2. one ZZSMOKE evaluation per market (Kenya, Uganda, Nigeria: the same flow
+     in all three): the right currency, a positive figure on the staff record
+     rounded to that market's step, and a decision the engine's own rules
+     explain. Either the customer is shown the offer (then the response
+     carries exactly the engine's figure) or a person decides (then the
+     response carries NO figure and the staff record lists the reasons);
+  3. each evaluation is readable back from Postgres (GET /tradein/{id}), and
+     that public read gives away no figure for one that went to a person;
   4. each evaluation reached Airtable (its "Ref: xxxxxxxx" shows up in the most
      recent rows' Notes);
   5. every live service probe: vision, Gemini, Sonar, Sheets, Airtable, S3,
@@ -40,11 +45,17 @@ BASE = os.environ.get("E2E_BASE_URL", "http://localhost:9100")
 KEY = os.environ.get("DASHBOARD_KEY", "").strip()
 
 MARKETS = {
-    # country: (currency, phone, expect_review)
-    "KE": ("KES", "+254700000000", False),
-    "UG": ("UGX", "+256700000000", True),
-    "NG": ("NGN", "+2348030000000", True),
+    # country: (currency, phone, rounding step in that currency)
+    # The steps are CURRENCY_CONFIG's in greenbay_ai_evaluator/config.py. Kenya
+    # rounds to 500 from KES 5,000 upward and to 100 below it.
+    "KE": ("KES", "+254700000000", 100),
+    "UG": ("UGX", "+256700000000", 10000),
+    "NG": ("NGN", "+2348030000000", 5000),
 }
+
+# Engine decisions that put a figure in front of the customer.
+OFFER_DECISIONS = {"accept", "negotiate", "decline"}
+MONEY_FIELDS = ("opening_offer", "acquisition_ceiling", "walkaway_limit", "estimated_resale_value")
 
 results: list[tuple[bool, str]] = []
 
@@ -69,8 +80,20 @@ def portals() -> None:
             check(False, f"portal /app/{code}: {type(e).__name__}")
 
 
+def staff_record(sid: str) -> dict | None:
+    """The evaluation as staff see it (admin key): the engine's figure, shown
+    to the customer or not, and why a person decides when one does."""
+    if not KEY:
+        return None
+    try:
+        r = requests.get(f"{BASE}/tradein/admin/outcomes/{sid}", headers=admin_headers(), timeout=30)
+        return r.json() if r.status_code == 200 else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def evaluate(country: str) -> str | None:
-    currency, phone, expect_review = MARKETS[country]
+    currency, phone, step = MARKETS[country]
     body = {
         "category": "refrigerator", "brand": "Samsung", "model": f"ZZSMOKE-E2E-{country}",
         "age_years": 2, "condition_grade": "B", "condition_score": 70,
@@ -92,20 +115,56 @@ def evaluate(country: str) -> str | None:
     if not check(data is not None, f"{country} evaluation returned a result"):
         return None
     sid = str(data.get("session_id") or "")
+    decision = str(data.get("decision") or "")
+    confidence = float(data.get("confidence_score") or 0)
+    shown = decision in OFFER_DECISIONS and confidence >= 80
     check(data.get("currency_code") == currency and data.get("country") == country,
           f"{country} priced in {data.get('currency_code')} (expected {currency})")
-    check(float(data.get("opening_offer") or 0) > 0,
-          f"{country} offer {data.get('currency_code')} {float(data.get('opening_offer') or 0):,.0f}")
-    if expect_review:
-        check(data.get("decision") == "review",
-              f"{country} routed to a person (decision={data.get('decision')})")
+
+    # The smoke item is a made-up model (ZZSMOKE-E2E-xx), so whether the price
+    # lookup finds a new price for it, and from one source or two, is not ours
+    # to fix. Both outcomes are right; what is asserted is that the decision
+    # and the figure agree with the engine's own rules, in every market alike.
+    record = staff_record(sid)
+    if not check(record is not None, f"{country} staff record readable with the admin key"):
+        return sid
+    ev = record.get("evaluation") or {}
+    policy = (record.get("snapshot") or {}).get("policy") or {}
+    figure = float(ev.get("engine_offer") or 0)
+    reasons = [str(r) for r in (policy.get("review_reasons") or [])]
+    check(figure > 0 and ev.get("currency") == currency,
+          f"{country} engine figure {ev.get('currency')} {figure:,.0f} (expected a positive {currency} figure)")
+    check(figure % step == 0, f"{country} figure is a multiple of {currency} {step:,}")
+    if shown:
+        offer = float(data.get("opening_offer") or 0)
+        check(policy.get("instant_offer") is True and not reasons,
+              f"{country} offer shown (decision={decision}): the engine's conditions for an instant offer are met")
+        check(offer == figure and ev.get("offer_shown") == figure,
+              f"{country} customer shown {currency} {offer:,.0f}, the engine's figure")
+    else:
+        check(decision == "review" and bool(reasons),
+              f"{country} goes to a person (decision={decision}): " + ("; ".join(reasons)[:160] or "NO REASON RECORDED"))
+        check(all(data.get(f) is None for f in MONEY_FIELDS) and not data.get("price_verification"),
+              f"{country} response carries no figure for an item that goes to a person")
+        check(ev.get("offer_shown") is None, f"{country} ledger records that no figure was shown")
     return sid
 
 
 def database(country: str, sid: str) -> None:
     try:
         r = requests.get(f"{BASE}/tradein/{sid}", timeout=20)
-        check(r.status_code == 200, f"{country} session {sid[:8]} read back from Postgres (HTTP {r.status_code})")
+        if not check(r.status_code == 200,
+                     f"{country} session {sid[:8]} read back from Postgres (HTTP {r.status_code})"):
+            return
+        row = r.json()
+        # Read without a key, as a customer's browser could: a figure only
+        # when the customer was shown one.
+        if row.get("opening_offer") is None:
+            check(all(row.get(f) is None for f in MONEY_FIELDS) and not row.get("decision_ledger"),
+                  f"{country} public read-back gives away no figure")
+        else:
+            check(str(row.get("decision")) in OFFER_DECISIONS and float(row["opening_offer"]) > 0,
+                  f"{country} public read-back shows the offer the customer was shown")
     except Exception as e:  # noqa: BLE001
         check(False, f"{country} session read-back: {type(e).__name__}")
 

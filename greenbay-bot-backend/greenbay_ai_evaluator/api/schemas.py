@@ -387,12 +387,16 @@ class EvaluateRequest(BaseModel):
 
 class EvaluateResponse(BaseModel):
     session_id: str
-    estimated_resale_value: float
+    # The four money fields and price_verification are null unless the customer
+    # is shown an offer (decision accept, negotiate or decline at a confidence
+    # of 80 or more). An item that goes to a person carries no figure here.
+    estimated_resale_value: float | None = None
     confidence_score: float
-    acquisition_ceiling: float
-    opening_offer: float
-    walkaway_limit: float
+    acquisition_ceiling: float | None = None
+    opening_offer: float | None = None
+    walkaway_limit: float | None = None
     decision: str  # "accept" | "negotiate" | "decline" | "review" | "reject" | "redirect_to_agents"
+    # For "review" this is the plain customer message, never the engine's reason.
     decision_reason: str
     condition_grade: str
     risk_score: float

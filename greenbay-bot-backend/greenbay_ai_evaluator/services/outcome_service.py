@@ -400,16 +400,45 @@ def _portal(vs: ValuationSession, ev: dict[str, Any]) -> str:
     return f"{surface}-{normalise_country(getattr(vs, 'country', None)).lower()}"
 
 
+def engine_figure_is_shown(decision: Any, confidence: Any) -> bool:
+    """True when the customer is shown the engine's figure for this evaluation.
+
+    The ONE rule for it, in every market (30 Nov 2026): the engine decided to
+    make an offer (accept, negotiate or decline) at a confidence of 80 or more.
+    Anything else goes to a person and the customer sees NO figure: not on the
+    screen, not in the chat panel and not in any field the browser receives.
+    The evaluate route, GET /tradein/{id}, the accept route and the 10/90 split
+    all ask this function, so they cannot disagree.
+    """
+    return (str(decision or "").strip().lower() in _SHOWN_DECISIONS
+            and (_num(confidence) or 0.0) >= CUSTOMER_FACING_MIN_CONFIDENCE)
+
+
+def engine_figure_was_shown(db: Session, vs: ValuationSession) -> bool:
+    """The same question for a stored evaluation, asked later (accept, the
+    10/90 split, a read-back). ``vs.decision`` is overwritten when the customer
+    accepts or turns the offer down, so the answer comes from the outcome row,
+    which is frozen at offer time. An evaluation older than the ledger has no
+    row; its own decision and confidence are used."""
+    row = None
+    try:
+        row = _outcome(db, vs.id)
+    except Exception as e:  # noqa: BLE001, never fail a customer route on the ledger
+        logger.warning(f"outcome ledger: outcome row unreadable for {str(vs.id)[:8]}: {e}")
+    if row is not None and row.engine_decision:
+        return engine_figure_is_shown(row.engine_decision, row.confidence)
+    return engine_figure_is_shown(vs.decision, vs.confidence_score)
+
+
 def offer_shown_for(vs: ValuationSession, result: Any) -> tuple[float | None, str]:
     """The figure the customer was shown, and why. None when the evaluation
     was routed to a person. On a partner site the credit is what is shown."""
     if getattr(vs, "partner_id", None):
         credit = _num(getattr(vs, "partner_offer", None))
         return (credit, "partner_credit") if credit is not None else (None, "routed_to_person")
-    decision = str(getattr(result, "decision", "") or "").lower()
-    confidence = _num(getattr(result, "confidence_score", None)) or 0.0
     offer = _num(getattr(result, "opening_offer", None))
-    if decision in _SHOWN_DECISIONS and confidence >= CUSTOMER_FACING_MIN_CONFIDENCE and offer is not None:
+    if offer is not None and engine_figure_is_shown(
+            getattr(result, "decision", None), getattr(result, "confidence_score", None)):
         return offer, "engine_offer"
     return None, "routed_to_person"
 

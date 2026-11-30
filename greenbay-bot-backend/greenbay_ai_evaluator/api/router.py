@@ -46,7 +46,7 @@ from greenbay_ai_evaluator.api.schemas import (
 )
 from greenbay_ai_evaluator.config import (
     CONDITION_GRADE_MAP,
-    LOCAL_PRICING_CONFIDENCE_CAP,
+    PICKUP_WHATSAPP,
     get_currency_config,
     local_units_per_kes,
     normalise_country,
@@ -2468,6 +2468,37 @@ def _policy_snapshot(policy: PricingPolicy) -> dict:
 # ---------------------------------------------------------------------------
 # POST /evaluate
 # ---------------------------------------------------------------------------
+# What a customer is told when a person decides: no figure, no range, no
+# confidence score and no reply time. The wizard has its own wording with the
+# market's name and the customer's phone number; this is the API's.
+REVIEW_CUSTOMER_MESSAGE = (
+    "A specialist on our team will look at your item, confirm your offer and call you. "
+    "You can also message us on WhatsApp."
+)
+NO_OFFER_TO_ACCEPT = (
+    "Our team is confirming the offer for this item and will call you. "
+    "There is no offer to accept yet."
+)
+
+
+# Decisions whose stored reason is written for the customer and names no figure.
+_CUSTOMER_WORDED_DECISIONS = frozenset({"reject", "redirect_to_agents"})
+
+
+def _customer_reason(decision: str | None, stored_reason: str | None, figure_shown: bool) -> str:
+    """The reason text a browser may receive.
+
+    When the customer was shown the offer, the engine's reason is theirs to
+    read. When a person decides, the engine's reason names the indicative
+    figure and the price sources, so the plain message goes out instead,
+    whatever the stored decision has since become (talking to the team
+    rewrites it). A turned-down item and a hand-over to our agents keep their
+    text, which is written for the customer and carries no figure."""
+    if figure_shown or (decision or "").strip().lower() in _CUSTOMER_WORDED_DECISIONS:
+        return stored_reason or ""
+    return REVIEW_CUSTOMER_MESSAGE
+
+
 @evaluator_router.post("/evaluate", response_model=EvaluateResponse)
 def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
     """Create a deterministic valuation for a trade-in submission."""
@@ -2489,7 +2520,9 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         # 2b. Market. Every reference source below except the internet new-price
         # lookup holds Kenyan shilling figures, so a Uganda or Nigeria
         # evaluation skips them and prices from a local-currency lookup plus
-        # the shared maths. See config.KES_REFERENCE_MARKETS.
+        # the same value policy, its KES limits converted. The flow is the same
+        # in every market: the engine's own conditions decide whether the
+        # customer is shown an offer. See config.KES_REFERENCE_MARKETS.
         req_country = normalise_country(getattr(req, "country", "KE"))
         kes_reference = uses_kes_reference_data(req_country)
         local_per_kes = local_units_per_kes(req_country)
@@ -3201,21 +3234,15 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
 
         timer.lap("engine")  # OUTCOME LEDGER timing
 
-        # A market without GreenBay reference data is priced from one online
-        # new-price lookup and Kenyan depreciation maths. That is a preliminary
-        # figure: a person confirms every one until the market has history.
+        # Uganda and Nigeria: the same flow as Kenya (owner's decision of 30 Nov
+        # 2026). The engine's decision stands, in the local currency, and an
+        # evaluation that meets its conditions for an instant offer is shown
+        # one. Staff are told which sources the figure did not use, nothing more.
         if not kes_reference:
-            result.confidence_score = min(result.confidence_score, LOCAL_PRICING_CONFIDENCE_CAP)
-            result.decision = "review"
-            result.decision_reason = (
-                f"AUTO-ROUTED TO HUMAN: {req_country} is priced from a local "
-                f"online new-price lookup only (no GreenBay {req_country} sales "
-                "history yet), so a team member confirms the offer. "
-                + (result.decision_reason or "")
-            ).strip()
             result.pricing_justification = (
-                f"LOCAL PRICING ({req_country}, {req_currency}) — preliminary. "
-                "Kenyan sales stock, pricing matrix, tracker history, expert "
+                f"LOCAL PRICING ({req_country}, {req_currency}). Priced from the "
+                f"{req_country} new-price lookup and the same value policy as Kenya. "
+                "The Kenyan sales stock, pricing matrix, tracker history, expert "
                 "prices and Jiji/Jumia Kenya were not used.\n\n"
                 + (result.pricing_justification or "")
             )
@@ -3615,14 +3642,10 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         except Exception as e:
             logger.warning(f"CR-4 Google Sheet append failed: {e}")
 
-        # v6: Build customer message for low-confidence reviews
+        # A person decides: the customer is told so, with no figure.
         customer_message: str | None = None
-        if result.decision == "review" and result.confidence_score < 80:
-            customer_message = (
-                "Thank you for submitting your appliance for evaluation. "
-                "Our specialist team is reviewing your item to ensure you "
-                "get the best possible offer. We'll be in touch shortly."
-            )
+        if result.decision == "review":
+            customer_message = REVIEW_CUSTOMER_MESSAGE
 
         # v6 WS7: Internal WhatsApp notification (every outcome)
         try:
@@ -3654,22 +3677,30 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             logger.warning(f"Qualified-lead email failed: {_lead_err}")
 
         outcome_service.close_timings(db, vs, timer)  # OUTCOME LEDGER: after-commit time and total
+
+        # NO FIGURE FOR A CUSTOMER WHOSE ITEM GOES TO A PERSON (30 Nov 2026).
+        # The engine's guide figure is stored (the session row, the outcome
+        # ledger, Airtable, the tracker, the lead email, the staff page) and is
+        # left out of everything the browser receives: the four money fields,
+        # the reason text (it names the figure) and the price sources. On a
+        # partner page the credit, when there is one, travels in ``partner``.
+        figure_shown = outcome_service.engine_figure_is_shown(result.decision, result.confidence_score)
         return EvaluateResponse(
             session_id=vs.id,
-            estimated_resale_value=result.estimated_resale_value,
+            estimated_resale_value=result.estimated_resale_value if figure_shown else None,
             confidence_score=result.confidence_score,
-            acquisition_ceiling=result.acquisition_ceiling,
-            opening_offer=result.opening_offer,
-            walkaway_limit=result.walkaway_limit,
+            acquisition_ceiling=result.acquisition_ceiling if figure_shown else None,
+            opening_offer=result.opening_offer if figure_shown else None,
+            walkaway_limit=result.walkaway_limit if figure_shown else None,
             decision=result.decision,
-            decision_reason=result.decision_reason,
+            decision_reason=_customer_reason(result.decision, result.decision_reason, figure_shown),
             condition_grade=grade,
             risk_score=risk_result.score,
             comparable_count=comp_result.count,
             pricing_policy_version=(
                 str(policy.updated_at) if policy.updated_at else str(policy.created_at)
             ),
-            price_verification=price_verification,
+            price_verification=price_verification if figure_shown else None,
             currency_code=req_currency,
             country=req_country,
             customer_message=customer_message,
@@ -3707,6 +3738,18 @@ def accept_offer(
     # so anyone holding a session id could otherwise rewrite its outcome.
     if vs.final_decision and vs.final_decision != "accepted":
         raise HTTPException(409, f"This evaluation is already {vs.final_decision}.")
+
+    # An evaluation that went to a person has no offer to accept: the customer
+    # was shown no figure, and this route carries no auth, so without this check
+    # anyone holding the session id could "accept" the engine's guide figure.
+    # A partner swap has its own rule (the credit; partner_service.on_accept
+    # refuses when there is none). Accepting twice stays harmless.
+    if (
+        vs.final_decision != "accepted"
+        and not getattr(vs, "partner_id", None)
+        and not outcome_service.engine_figure_was_shown(db, vs)
+    ):
+        raise HTTPException(409, NO_OFFER_TO_ACCEPT)
 
     # The customer accepts the figure they were shown, which after the one
     # improved offer is not opening_offer. The browser is never trusted with
@@ -3870,6 +3913,11 @@ def rejection_choice(
         raise HTTPException(409, "This evaluation is already accepted.")
 
     option = body.option.upper()
+    # The 10/90 split answers with 10% and 90% of our offer. An evaluation that
+    # went to a person has no offer, and those two amounts would give away the
+    # guide figure the customer was never shown.
+    if option == "B" and not outcome_service.engine_figure_was_shown(db, vs):
+        raise HTTPException(409, NO_OFFER_TO_ACCEPT)
     vs.decision = f"rejected_option_{option}"
     vs.final_decision = f"rejected_option_{option}"
 
@@ -4290,8 +4338,25 @@ def notify_pickup(req: PickupNotifyRequest, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(pickup)
 
+        # The market the deal was made in: its currency, and the WhatsApp line
+        # its pickups go to. Kenya is unchanged (and the default when the
+        # request names no evaluation).
+        pickup_country, pickup_currency = "KE", "KES"
+        if req.valuation_session_id:
+            deal = (
+                db.query(ValuationSession)
+                .filter(ValuationSession.id == req.valuation_session_id)
+                .first()
+            )
+            if deal is not None:
+                pickup_country = normalise_country(deal.country)
+                pickup_currency = str(
+                    deal.currency_code or get_currency_config(pickup_country)["code"]
+                )
+        pickup_line = PICKUP_WHATSAPP.get(pickup_country) or NEWTON_PHONE
+
         # Build WhatsApp deep-link message
-        price_str = f"KES {req.agreed_price:,.0f}" if req.agreed_price else "TBD"
+        price_str = f"{pickup_currency} {req.agreed_price:,.0f}" if req.agreed_price else "TBD"
         msg = (
             f"\U0001f7e2 *NEW PICKUP REQUEST #{pickup.id}*\n\n"
             f"\U0001f4e6 *Item:* {req.appliance_description}\n"
@@ -4304,15 +4369,20 @@ def notify_pickup(req: PickupNotifyRequest, db: Session = Depends(get_db)):
             f"\u2b50 *Condition:* {req.condition_grade or 'N/A'}"
         )
         import urllib.parse
-        wa_link = f"https://wa.me/{NEWTON_PHONE}?text={urllib.parse.quote(msg)}"
+        wa_link = f"https://wa.me/{pickup_line}?text={urllib.parse.quote(msg)}"
 
-        logger.info(f"Pickup request #{pickup.id} created for {req.seller_name}")
+        logger.info(
+            f"Pickup request #{pickup.id} created for {req.seller_name} ({pickup_country})"
+        )
 
         return PickupNotifyResponse(
             id=pickup.id,
             status="pending",
             whatsapp_link=wa_link,
-            message="Pickup request saved. Newton has been notified.",
+            message=(
+                "Pickup request saved. Newton has been notified." if pickup_country == "KE"
+                else "Pickup request saved. Our team has been notified."
+            ),
         )
     except Exception as e:
         logger.error(f"Pickup notification failed: {e}")
@@ -4581,11 +4651,50 @@ def get_inventory_stats(db: Session = Depends(get_db)):
 # GET /{session_id}  — WILDCARD: must be LAST
 # ---------------------------------------------------------------------------
 @evaluator_router.get("/{session_id}", response_model=SessionDetailResponse)
-def get_session_detail(session_id: str, db: Session = Depends(get_db)):
-    """Retrieve full valuation session with negotiation rounds and ledger."""
+def get_session_detail(
+    session_id: str,
+    db: Session = Depends(get_db),
+    staff: bool = Depends(presented_is_admin_key),
+):
+    """Retrieve a valuation session with its negotiation rounds and ledger.
+
+    This route carries no auth: the customer's browser holds the session id.
+    So an evaluation that went to a person comes back WITHOUT the engine's
+    guide figure (the money fields are null, the rounds and ledger are empty,
+    the reason is the plain customer message). Staff read the full record with
+    the admin key in the X-Admin-Key header, or on the evaluations page.
+    """
     vs = db.query(ValuationSession).filter(ValuationSession.id == session_id).first()
     if not vs:
         raise HTTPException(status_code=404, detail=f"Valuation session '{session_id}' not found.")
+    if staff is not True and not outcome_service.engine_figure_was_shown(db, vs):
+        return SessionDetailResponse(
+            session_id=vs.id,
+            trade_in_session_id=vs.trade_in_session_id,
+            category=vs.category,
+            brand=vs.brand,
+            model=vs.model,
+            age_years=vs.age_years,
+            condition_grade=vs.condition_grade,
+            condition_score=vs.condition_score,
+            defects=vs.defects,
+            seller_asking_price=vs.seller_asking_price,
+            image_quality_score=vs.image_quality_score,
+            risk_score=vs.risk_score,
+            retail_price=None,
+            estimated_resale_value=None,
+            confidence_score=vs.confidence_score,
+            acquisition_ceiling=None,
+            opening_offer=None,
+            walkaway_limit=None,
+            decision=vs.decision,
+            decision_reason=_customer_reason(vs.decision, vs.decision_reason, False),
+            pricing_policy_snapshot=None,
+            comparable_data=None,
+            created_at=str(vs.created_at) if vs.created_at else None,
+            negotiation_rounds=[],
+            decision_ledger=[],
+        )
 
     rounds = (
         db.query(NegotiationRound)

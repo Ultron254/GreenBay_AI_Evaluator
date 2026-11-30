@@ -16,6 +16,13 @@ from greenbay_ai_evaluator.tests.test_markets import _req as market_req, calls, 
 from greenbay_ai_evaluator.tests.test_partners import kenya  # noqa: F401 (fixture)
 
 
+def _stored(db, out) -> ValuationSession:  # noqa: F811
+    """The evaluation as staff see it. An item that goes to a person carries no
+    figure and no engine reason in the customer's response (30 Nov 2026), so
+    those are read from the stored row."""
+    return db.query(ValuationSession).filter(ValuationSession.id == out.session_id).one()
+
+
 def _internet(price, agreement="", **extra):
     def fn(**k):
         return InternetPriceResult(launch_price=price, confidence=70, currency="KES", status="ok",
@@ -40,8 +47,9 @@ class TestEvaluateRoute:
     def test_a_conflict_between_sources_goes_to_a_person(self, db, kenya, monkeypatch):  # noqa: F811
         monkeypatch.setattr(router, "search_internet_price", _internet(65_000, vp.PRICE_CONFLICT))
         out = router.evaluate_trade_in(market_req("KE"), db)
-        assert out.decision == "review" and out.confidence_score < 80 and out.opening_offer > 0
-        assert "more than 60% apart" in out.decision_reason
+        assert out.decision == "review" and out.confidence_score < 80 and out.opening_offer is None
+        row = _stored(db, out)
+        assert row.opening_offer > 0 and "more than 60% apart" in row.decision_reason
 
     def test_over_60000_new_one_source_goes_to_a_person(self, db, kenya, monkeypatch):  # noqa: F811
         # 30 Nov 2026: one source is enough up to KES 60,000 new; above it both
@@ -62,8 +70,10 @@ class TestEvaluateRoute:
         monkeypatch.setattr(router, "search_internet_price", _internet(None))
         out = router.evaluate_trade_in(market_req("KE"), db)
         assert out.decision == "review" and out.confidence_score <= 60
-        assert out.opening_offer > 0                      # the deploy check reads this figure
-        assert "wizard's guess for the category" in out.decision_reason
+        assert out.opening_offer is None                  # nothing for the customer's browser
+        row = _stored(db, out)
+        assert row.opening_offer > 0                      # the deploy check reads this from the staff route
+        assert "wizard's guess for the category" in row.decision_reason
 
     def test_over_the_auto_offer_limit_goes_to_a_person(self, db, kenya, monkeypatch):  # noqa: F811
         monkeypatch.setattr(router, "search_internet_price", _internet(215_000, vp.PRICE_AGREE))
@@ -71,7 +81,8 @@ class TestEvaluateRoute:
         # the item's new price (tested in TestPremiumItemsGoToAPerson).
         monkeypatch.setattr(vp, "AUTO_OFFER_MAX_NEW_PRICE_KES", 1_000_000.0)
         out = router.evaluate_trade_in(market_req("KE", age_years=0.5), db)
-        assert out.opening_offer > 40_000 and out.decision == "review"
+        assert out.decision == "review" and out.opening_offer is None
+        assert _stored(db, out).opening_offer > 40_000
         monkeypatch.setenv("AUTO_OFFER_MAX_KES", "90000")
         assert router.evaluate_trade_in(market_req("KE", age_years=0.5), db).decision == "negotiate"
 
@@ -128,13 +139,16 @@ class TestEvaluateRoute:
         assert out.condition_grade == "A"                 # was capped to C by the age rule
         assert out.decision == "review"                   # over 5 years: a person decides
 
-    def test_uganda_and_nigeria_use_the_same_policy_and_still_go_to_a_person(self, db, calls):  # noqa: F811
+    def test_uganda_and_nigeria_use_the_same_policy_and_show_the_offer_as_kenya_does(self, db, calls):  # noqa: F811
+        # 30 Nov 2026: the same flow as Kenya. These meet the engine's own
+        # conditions (verified new price, 2 years old, no fault, a bought
+        # category, within the limits), so the customer is shown the offer.
         for country, new, step in (("UG", 1_800_000, 10_000), ("NG", 700_000, 5_000)):
             out = router.evaluate_trade_in(market_req(country, defects=[]), db)
             scale = router.local_units_per_kes(country)
             expected = vp.value_target("refrigerator", new, 2, "B", kes_scale=scale)[0]
             assert out.opening_offer == vp.round_offer(expected, step), country
-            assert out.decision == "review" and out.confidence_score <= 60
+            assert out.decision == "negotiate" and out.confidence_score >= 80
             # the same share of new as a Kenyan item of the same KES price
             ke_share = vp.value_target("refrigerator", new / scale, 2, "B")[0] / (new / scale)
             assert expected / new == pytest.approx(ke_share, rel=1e-9)
@@ -206,7 +220,7 @@ class TestPhotosAndGrade:
         photos["vision"]["condition_grade"] = "C"
         out = router.evaluate_trade_in(_with_photo(condition_grade="A"), db)
         assert out.condition_grade == "C" and out.decision == "review"
-        assert "two grades below the seller's A" in out.decision_reason
+        assert "two grades below the seller's A" in _stored(db, out).decision_reason
 
     def test_vision_notes_are_stored_but_never_deducted(self, db, photos):  # noqa: F811
         clean = router.evaluate_trade_in(_with_photo(), db).opening_offer
@@ -225,14 +239,16 @@ class TestPhotosAndGrade:
         photos["vision"]["defects"] = [
             {"type": "seal_damage", "description": "Torn door seal on the freezer compartment", "severity": "high"}]
         out = router.evaluate_trade_in(_with_photo(), db)
-        assert out.decision == "review" and "functional fault" in out.decision_reason
-        assert out.opening_offer == vp.round_offer(working * 0.50)
+        row = _stored(db, out)
+        assert out.decision == "review" and "functional fault" in row.decision_reason
+        assert row.opening_offer == vp.round_offer(working * 0.50) and out.opening_offer is None
 
     def test_poor_photos_go_to_a_person_at_the_same_figure(self, db, photos):  # noqa: F811
         good = router.evaluate_trade_in(_with_photo(), db)
         photos["vision"]["photo_quality_score"] = 35
         poor = router.evaluate_trade_in(_with_photo(), db)
-        assert poor.opening_offer == good.opening_offer and poor.decision == "review"
+        assert _stored(db, poor).opening_offer == good.opening_offer and poor.decision == "review"
+        assert poor.opening_offer is None
 
     def test_the_vision_model_is_not_told_to_grade_by_age(self, db, photos):  # noqa: F811
         router.evaluate_trade_in(_with_photo(age_years=10), db)

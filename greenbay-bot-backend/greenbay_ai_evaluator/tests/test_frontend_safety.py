@@ -158,12 +158,14 @@ class TestMarkets:
     def test_portal_path_decides_the_market(self, app_js: str):
         assert r"/^\/app\/(ke|ug|ng)\/?$/i" in app_js
 
-    def test_uganda_and_nigeria_never_show_confidence(self, app_js: str):
-        for code in ("UG", "NG"):
+    def test_every_market_shows_the_offer_card_the_way_kenya_does(self, app_js: str):
+        # 30 Nov 2026: Uganda and Nigeria get the same flow as Kenya, so their
+        # offer card carries the confidence score too. (They never showed one
+        # while every evaluation there went to a person.)
+        for code in ("KE", "UG", "NG"):
             block = app_js[app_js.index(f"    {code}: {{"):]
             block = block[:block.index("copy: {")]
-            assert "showConfidence: false" in block, code
-        assert "showConfidence: true" in app_js[app_js.index("    KE: {"):app_js.index("    UG: {")]
+            assert "showConfidence: true" in block, code
 
     def test_confidence_rendering_is_gated(self, app_js: str):
         # Every place that prints "Confidence" to the customer checks the market.

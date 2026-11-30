@@ -437,8 +437,9 @@ def qualify_lead(vs: dict[str, Any]) -> tuple[bool, str]:
     if not phone:
         return False, "no phone captured"
 
-    # Uganda and Nigeria evaluations are all confirmed by hand, so the local
-    # team hears about every one, whatever the preliminary figure.
+    # Uganda and Nigeria are new markets with few evaluations, so the local
+    # team hears about every one, whatever the figure and whether the customer
+    # was shown an offer or a person decides. (Kenya keeps its floor below.)
     market = _market(vs)
     if market != "KE":
         return True, f"{_MARKET_NAMES[market]} evaluation, confirmed by the local team"

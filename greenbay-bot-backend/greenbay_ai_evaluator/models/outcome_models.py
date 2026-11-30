@@ -56,7 +56,7 @@ class EvaluationOutcome(Base):
     offer_propensity = Column(Float, nullable=True)      # P(this arm was shown); 1.0 when not randomised
     engine_decision = Column(String(24), nullable=True)  # accept | negotiate | decline | review | reject ...
     engine_offer = Column(Float, nullable=True)          # the engine's figure, shown or not
-    offer_shown = Column(Float, nullable=True)           # what the customer saw; None when routed to a person
+    offer_shown = Column(Float, nullable=True)           # what the customer saw; None when a person decides (no figure shown)
     # SHADOW: the figure under the asking-price rule that was NOT live for this
     # evaluation. Blend live (default since 30 Nov 2026): the cap-only figure.
     # Cap only live (before then): the blend figure. policy_version ends in the

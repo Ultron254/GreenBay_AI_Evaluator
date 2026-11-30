@@ -882,7 +882,9 @@ class TestReviewContract:
 
         app_js = (pathlib.Path(oe.__file__).resolve().parents[2] / "frontend" / "app.js").read_text()
         assert "confidence < 80 || data.decision === 'review'" in app_js
-        assert "Preliminary estimate" in app_js   # how a review figure is labelled, never as an offer
+        # 30 Nov 2026: a review shows the customer no figure at all, so the
+        # label it used to carry is gone (tests/test_market_parity.py).
+        assert "Preliminary estimate" not in app_js
 
     def test_a_partner_page_shows_no_credit_figure_on_review(self, policy):
         mika = get_partner("mika")

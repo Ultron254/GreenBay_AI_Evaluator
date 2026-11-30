@@ -17,9 +17,13 @@ const TOTAL_STEPS = 4;
  market decides currency, phone rules, copy, WhatsApp line and theme
  (html[data-country]). Kenya is also the default for /app/.
 
- Uganda and Nigeria are priced from a local online lookup and always go to a
- person for now, so their customers never see a confidence score
- (showConfidence: false); the team sees it in Airtable and the emails.
+ The flow is the same in all three (30 Nov 2026): an evaluation that meets
+ the engine's conditions is shown its offer, with accept, the one improved
+ offer and the three other options; anything else goes to a person and the
+ customer is shown no figure. Uganda and Nigeria have no outlets yet
+ (outlets: []), so after accepting they are offered a pickup only.
+ hasLocalSales marks the market whose own sales history the engine reads
+ (Kenya's sheets); the others do not show a "comparable sales" count.
  ============================================================ */
 const COUNTRY_CONFIG = {
     KE: {
@@ -31,6 +35,7 @@ const COUNTRY_CONFIG = {
         greeting: 'Karibu',
         city: 'Nairobi',
         showConfidence: true,
+        hasLocalSales: true,
         roundStep: 500, // price step: CURRENCY_CONFIG in greenbay_ai_evaluator/config.py
         outlets: [
             { name: 'Kasarani Outlet', address: 'Delta 40, Kasarani, opposite Safari Park Hotel', map: 'https://maps.app.goo.gl/kasarani-greenbay' },
@@ -64,7 +69,8 @@ const COUNTRY_CONFIG = {
         store: 'https://uganda.greenbay.market',
         greeting: 'Tukusanyukidde',
         city: null, // TODO(Uganda team): pickup city/area once confirmed.
-        showConfidence: false,
+        showConfidence: true,
+        hasLocalSales: false,
         roundStep: 10000,
         outlets: [],
         copy: {
@@ -74,8 +80,8 @@ const COUNTRY_CONFIG = {
             pickupShort: 'We arrange collection across Uganda',
             pickupLine: 'Collection arranged by our Uganda team',
             pickupTitle: 'Collection arranged',
-            stepOfferTitle: 'Offer confirmed by our team',
-            stepOfferBody: 'You get a preliminary estimate straight away, and our Uganda team confirms the final offer with you.',
+            stepOfferTitle: 'Your offer',
+            stepOfferBody: 'See a fair, data-backed offer on screen. Not happy with it? Our Uganda team will talk it through with you.',
             pricePlaceholder: 'e.g. 800000',
             handOver: 'Our Uganda team inspects the item, arranges collection and settles with you.',
             footerPlace: 'Uganda',
@@ -97,7 +103,8 @@ const COUNTRY_CONFIG = {
         store: 'https://nigeria.greenbay.market',
         greeting: 'Welcome',
         city: null, // TODO(Nigeria team): pickup city/area once confirmed.
-        showConfidence: false,
+        showConfidence: true,
+        hasLocalSales: false,
         roundStep: 5000,
         outlets: [],
         copy: {
@@ -107,8 +114,8 @@ const COUNTRY_CONFIG = {
             pickupShort: 'We arrange collection across Nigeria',
             pickupLine: 'Collection arranged by our Nigeria team',
             pickupTitle: 'Collection arranged',
-            stepOfferTitle: 'Offer confirmed by our team',
-            stepOfferBody: 'You get a preliminary estimate straight away, and our Nigeria team confirms the final offer with you.',
+            stepOfferTitle: 'Your offer',
+            stepOfferBody: 'See a fair, data-backed offer on screen. Not happy with it? Our Nigeria team will talk it through with you.',
             pricePlaceholder: 'e.g. 350000',
             handOver: 'Our Nigeria team inspects the item, arranges collection and settles with you.',
             footerPlace: 'Nigeria',
@@ -1803,29 +1810,32 @@ function showResults(data) {
         return;
     }
 
-    // A person confirms the offer: low confidence, review, or sent to agents.
+    // A person confirms the offer: review, low confidence, or sent to agents.
+    // The customer is shown NO figure here: no amount, no range and no
+    // confidence score, on the page, in the chat panel or in the WhatsApp
+    // text. The server sends none for these decisions either.
     if (needsPerson && partnerRender('review', data)) return;
     if (needsPerson) {
         setResultHeader('Your result');
         const toAgents = data.decision === 'redirect_to_agents';
-        const reviewMessage = escapeHtml(toAgents
+        const itemName = `${a.brand || ''} ${CATEGORY_NAMES[a.category] || 'appliance'}`.trim();
+        const callOn = a.sellerPhone ? ` on ${a.sellerPhone}` : '';
+        const reviewText = toAgents
             ? (data.decision_reason || 'Our team will assess this one with you directly.')
-            : (data.customer_message || (MARKET.showConfidence
-                ? `Our AI's confidence on this valuation is below 80%, so one of our trade-in specialists will confirm the offer for your ${a.brand || ''} ${CATEGORY_NAMES[a.category] || ''} personally.`
-                : `Our ${MARKET.name} team will confirm this offer personally after a quick look at your photos.`)));
-        const waText = `Hi GreenBay, I have a ${a.brand || ''} ${CATEGORY_NAMES[a.category] || ''} for trade-in.`
-            + (toAgents ? '' : ` AI estimate: ${currency} ${offer}${MARKET.showConfidence ? ` (${confidence.toFixed(0)}% confidence)` : ''}.`)
-            + ` Name: ${a.sellerName}. Phone: ${a.sellerPhone}`;
+            : `A specialist on our ${MARKET.name} team will look at your ${itemName}, confirm your offer and call you${callOn}.`;
+        const reviewMessage = escapeHtml(reviewText);
+        const waText = `Hi GreenBay, I have a ${itemName} for trade-in and would like a specialist to confirm my offer.`
+            + ` Name: ${a.sellerName}. Phone: ${a.sellerPhone}. Reference: GB-${String(data.session_id || '').slice(0, 8)}`;
         resultsStep.innerHTML = `
 <div class="result result--review">
   <p class="result-eyebrow">Next step</p>
   <h3 class="result-title">A specialist will confirm your offer</h3>
   <p class="result-note">${reviewMessage}</p>
+  ${toAgents ? '' : '<p class="result-note">You can also message us on WhatsApp.</p>'}
   ${resultRows([
             ['Item', product],
             ['Condition', `Grade ${escapeHtml(data.condition_grade || '')}${conditionText ? ', ' + conditionText.toLowerCase() : ''}`],
-            !toAgents && offer > 0 ? ['Preliminary estimate', `${currency} ${formatKES(offer)}`] : null,
-            MARKET.showConfidence && !toAgents ? ['Confidence score', `${confidence.toFixed(0)}%`] : null,
+            ['Reference', `GB-${escapeHtml(String(data.session_id || '').slice(0, 8))}`],
         ])}
   <div class="result-actions">
     <a href="https://wa.me/${MARKET.whatsapp}?text=${encodeURIComponent(waText)}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-block">${ICON('i-chat')} Speak to a trade-in specialist</a>
@@ -1835,7 +1845,7 @@ function showResults(data) {
 </div>`;
         addChatMessage('bot', toAgents
             ? `${reviewMessage}`
-            : `I'd like a specialist to confirm this one. The preliminary estimate is ${currency} ${formatKES(offer)}, and our team will confirm the final offer with you on WhatsApp.`);
+            : `${reviewMessage} You can also message us on WhatsApp.`);
         return;
     }
 
@@ -1859,7 +1869,7 @@ function showResults(data) {
   ${resultRows([
         ['Estimated resale value', `${currency} ${formatKES(data.estimated_resale_value)}`],
         MARKET.showConfidence ? ['Confidence score', `${confidence.toFixed(0)}%`] : null,
-        ['Comparable sales found', String(data.comparable_count || 0)],
+        MARKET.hasLocalSales ? ['Comparable sales found', String(data.comparable_count || 0)] : null,
     ])}
   <div class="result-actions">
     <button type="button" class="btn btn-primary btn-block btn-accept" onclick="acceptOffer(${offer})">Accept ${currency} ${formatKES(offer)}</button>

@@ -147,17 +147,28 @@ CURRENCY_CONFIG: dict[str, dict[str, str | int]] = {
 # never used to convert a price between markets.
 KES_PER_LOCAL_UNIT: dict[str, float] = {"KES": 1.0, "UGX": 0.0357, "NGN": 0.085}
 
-# Markets whose prices come from GreenBay's own Kenyan data (sales stock,
-# pricing matrix, tracker sheet, expert feedback, DB comparables, Jiji/Jumia
-# Kenya). Every other market is priced from a local new-price lookup plus the
-# shared depreciation/condition/acquisition maths, and always goes to a person
-# until it has local history of its own.
+# Markets whose reference sheets are read (sales stock, pricing matrix, tracker
+# sheet, expert feedback, DB comparables, Jiji/Jumia Kenya). They hold Kenyan
+# shilling figures, so they stay Kenya-only. Every other market is priced from
+# a local new-price lookup plus the same value policy, with the policy's KES
+# limits converted at the rate below.
+#
+# Owner's decision of 30 Nov 2026: Uganda and Nigeria get the same flow as
+# Kenya. An evaluation there that meets the engine's own conditions for an
+# instant offer is shown its offer; nothing forces a market to a person any
+# more (the old 60-point confidence cap for these markets is gone).
 KES_REFERENCE_MARKETS: frozenset[str] = frozenset({"KE"})
 
-# Highest confidence a market without local reference data may report. Below
-# the 80 review gate on purpose: these offers are preliminary and a person
-# confirms every one.
-LOCAL_PRICING_CONFIDENCE_CAP: float = 60.0
+# Where a customer's pickup request is sent on WhatsApp, per market: the number
+# the wizard opens once a pickup is saved. Kenya's is the sourcing lead's own
+# line. Uganda's is the line published on uganda.greenbay.market. Nigeria has
+# no WhatsApp line of its own yet, so it uses the Kenyan CX line, the same one
+# the Nigerian wizard already links to (COUNTRY_CONFIG.NG in frontend/app.js).
+PICKUP_WHATSAPP: dict[str, str] = {
+    "KE": "254715284353",
+    "UG": "256793194148",
+    "NG": "254705919099",
+}
 
 
 def normalise_country(country: str | None) -> str:

@@ -257,7 +257,9 @@ class TestEvaluateOnPartnerSite:
         # Over 5 years old (and under the 12-year nominal rule): a person decides.
         out = router.evaluate_trade_in(_req(partner={"slug": "mika"}, age_years=7), db)
         assert out.decision == "review" and out.partner["credit_offer"] is None
-        assert out.opening_offer > 0   # the indication staff see; never a credit figure
+        # The indication is for staff only: stored, and not in the response.
+        assert out.opening_offer is None and out.acquisition_ceiling is None
+        assert db.query(ValuationSession).filter_by(id=out.session_id).one().opening_offer > 0
         assert db.query(PartnerCredit).count() == 0
         assert [e.event_type for e in db.query(PartnerFunnelEvent).all()] == ["complete"]
 

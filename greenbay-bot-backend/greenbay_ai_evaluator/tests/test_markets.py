@@ -4,8 +4,10 @@ Every GreenBay reference source except the internet new-price lookup holds
 Kenyan shilling figures: sales stock, the pricing matrix, the tracker sheet,
 expert feedback, DB comparables and Jiji/Jumia Kenya. A UG/NG evaluation must
 not read them (a KES number labelled UGX is wrong by ~28x), must not write to
-the KES tracker the ratios train on, prices in its own currency, and always
-goes to a person until the market has history of its own.
+the KES tracker the ratios train on, and prices in its own currency. Since 30
+Nov 2026 the flow is the same as Kenya's: an evaluation that meets the
+engine's conditions is shown its offer (tests/test_market_parity.py walks the
+accept, improved-offer and rejection routes for both markets).
 
 These run POST /evaluate's real handler against an in-memory SQLite database
 with every network service replaced by a recorder.
@@ -21,7 +23,6 @@ from sqlalchemy.pool import StaticPool
 import greenbay_ai_evaluator.api.router as router
 from greenbay_ai_evaluator.api.schemas import EvaluateRequest
 from greenbay_ai_evaluator.config import (
-    LOCAL_PRICING_CONFIDENCE_CAP,
     get_currency_config,
     local_units_per_kes,
     normalise_country,
@@ -245,14 +246,15 @@ class TestLocalMarketEvaluation:
         router.evaluate_trade_in(_req(country), db)
         assert calls["search_internet_price"][0]["country"] == country
 
-    def test_priced_in_local_currency_and_sent_to_a_person(self, db, calls, country, currency):
+    def test_priced_in_local_currency_and_shown_the_offer_as_in_kenya(self, db, calls, country, currency):
         out = router.evaluate_trade_in(_req(country), db)
         assert out.currency_code == currency
         assert out.country == country
-        assert out.decision == "review"
-        assert out.confidence_score <= LOCAL_PRICING_CONFIDENCE_CAP
+        # Verified new price, 2 years old, no fault, a fridge, within the limits.
+        assert out.decision == "negotiate" and out.confidence_score >= 80
         assert out.opening_offer > 10_000  # local units, not a KES-sized number
-        assert out.opening_offer % get_currency_config(country)["round_step"] == 0
+        step = get_currency_config(country)["round_step"]
+        assert out.opening_offer % step == 0 and out.acquisition_ceiling % step == 0
 
     def test_kes_tracker_is_not_written(self, db, calls, country, currency):
         router.evaluate_trade_in(_req(country), db)
@@ -323,7 +325,7 @@ class TestLabelLookupReturnsBrand:
 
 class TestLeadQualification:
     """Kenya keeps the KES lead floor; every Uganda/Nigeria evaluation is
-    confirmed by hand, so the local team hears about each one."""
+    new markets, so the local team hears about each one."""
 
     def _vs(self, offer, currency, country):
         return {"seller_phone": "256772123456", "opening_offer": offer,

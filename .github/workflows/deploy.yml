@@ -311,7 +311,9 @@ jobs:
             echo "=== Post-deploy end-to-end check (portals, KE/UG/NG evaluations, DB, Airtable, services) ==="
             # scripts/e2e_check.py runs inside the container against the live
             # stack: the three country portals, one ZZSMOKE evaluation per
-            # market (priced, right currency, UG/NG routed to a person), each
+            # market (right currency, a figure on the staff record, a decision
+            # the engine's rules explain, and no figure in the customer's
+            # response when a person decides; the same in KE, UG and NG), each
             # read back from Postgres and found in Airtable, then every live
             # service probe including the email transport. It never prints a
             # key or a phone number. The first heavy Gemini-grounded request

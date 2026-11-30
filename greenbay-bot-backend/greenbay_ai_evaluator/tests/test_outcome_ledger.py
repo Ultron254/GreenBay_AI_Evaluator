@@ -473,9 +473,10 @@ class TestSnapshot:
 
     def test_an_evaluation_sent_to_a_person_shows_no_offer(self, db, evidence):  # noqa: F811
         out = _evaluate(db, age_years=7)   # over 5 years: a person decides
-        assert out.decision == "review" and out.opening_offer > 0
+        assert out.decision == "review" and out.opening_offer is None   # no figure for the customer
         row = _outcome(db, out.session_id)
-        assert row.offer_shown is None and row.engine_offer == out.opening_offer
+        stored = db.query(ValuationSession).one().opening_offer
+        assert row.offer_shown is None and row.engine_offer == stored > 0   # staff keep the figure
         assert [e.event_type for e in _events(db, out.session_id)] == ["evaluate_submit"]
 
     def test_an_offer_on_screen_is_recorded_with_its_figure(self, db, kenya, engine_offers):  # noqa: F811
@@ -603,7 +604,12 @@ class TestRecordingNeverBreaksTheCustomer:
         db.expire_all()
         assert db.query(EvaluationOutcome).count() == 0
         assert db.query(PartnerCredit).one().valuation_session_id == out.session_id  # outer transaction intact
-        assert db.query(ValuationSession).one().valuation_snapshot["engine"]["opening_offer"] == out.opening_offer
+        # A 13-year-old item is a person's call for the engine (the customer is
+        # offered the partner's nominal credit), so the response has no engine
+        # figure; the snapshot is checked against the stored row.
+        vs = db.query(ValuationSession).one()
+        assert vs.valuation_snapshot["engine"]["opening_offer"] == vs.opening_offer > 0
+        assert out.opening_offer is None and out.partner["credit_offer"] == 500
 
     def test_timings_failure(self, db, evidence, monkeypatch):  # noqa: F811
         monkeypatch.setattr(StageTimer, "total_ms", self._boom)
