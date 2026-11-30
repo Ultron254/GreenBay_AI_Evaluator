@@ -9,11 +9,11 @@ from __future__ import annotations
 import pytest
 
 from greenbay_ai_evaluator.api import router as rt
+import math
+
 from greenbay_ai_evaluator.engine.offer_engine import (
-    CONDITION_FACTORS,
     PricingPolicyData,
     compute_valuation,
-    depreciation_factor,
 )
 from greenbay_ai_evaluator.services import pricing_learner as pl
 from greenbay_ai_evaluator.services import reference_data_service as ref
@@ -209,27 +209,28 @@ def test_the_same_model_still_anchors(deals):
 # Engine
 # --------------------------------------------------------------------------
 def test_a_matrix_row_is_not_depreciated_a_second_time(policy):
+    # Nov 2026: a matrix row is a BUY price for its own age band and grade. For the
+    # same age and grade it is used as it stands (and only as weak evidence): it is
+    # not depreciated, not multiplied by a condition factor, not by a ratio.
     kw = _inputs(policy, brand="Samsung", model="RT26HAR2DSA", age_years=1.5, condition_grade="B",
-                 reference_resale_value=33_500.0, reference_source="matrix",
+                 reference_resale_value=33_500.0, reference_source="matrix", reference_match_type="model",
                  reference_age_years=1.5, reference_grade="B", has_matrix_match=True,
                  price_verification=_verified(70_000))
     result = compute_valuation(**kw)
-    # same age band and grade as the row: the base is the row's own price
-    assert result.estimated_resale_value == pytest.approx(33_500, abs=500)
+    assert result.policy_breakdown["matrix"]["moved"] == 33_500
+    plain = compute_valuation(**_inputs(policy, age_years=1.5, price_verification=_verified(70_000)))
+    # the row is above the value target, so it can only lift the offer, and only a little
+    assert plain.opening_offer <= result.opening_offer <= plain.opening_offer * 1.07
 
 
 def test_a_matrix_row_is_adjusted_for_an_older_or_more_worn_item(policy):
-    same = compute_valuation(**_inputs(
-        policy, age_years=1.5, condition_grade="B", reference_resale_value=33_500.0,
-        reference_source="matrix", reference_age_years=1.5, reference_grade="B",
-        price_verification=_verified(70_000)))
     older = compute_valuation(**_inputs(
         policy, age_years=3.5, condition_grade="C", reference_resale_value=33_500.0,
-        reference_source="matrix", reference_age_years=1.5, reference_grade="B",
-        price_verification=_verified(70_000)))
-    expected = (depreciation_factor(3.5, "refrigerator") / depreciation_factor(1.5, "refrigerator")
-                * CONDITION_FACTORS["C"] / CONDITION_FACTORS["B"])
-    assert older.estimated_resale_value / same.estimated_resale_value == pytest.approx(expected, rel=0.05)
+        reference_source="matrix", reference_match_type="model", reference_age_years=1.5,
+        reference_grade="B", price_verification=_verified(70_000)))
+    # only the DIFFERENCE is applied: two years at the fridge rate, and B to C
+    expected = 33_500 * math.exp(-0.07 * 2.0) * 0.80 / 1.00
+    assert older.policy_breakdown["matrix"]["moved"] == pytest.approx(expected, abs=0.01)
 
 
 def test_a_dearer_item_is_never_offered_less_than_a_cheaper_one(policy):
@@ -260,15 +261,21 @@ def test_a_verified_price_is_not_sent_to_review_by_that_rule(policy):
     assert "category guess" not in verified.pricing_justification
 
 
-def test_the_margin_backstop_does_not_undo_the_historical_floor(policy):
-    # Production 1 Nov: floor raised a VON fridge to 8,500, backstop cut it to 4,000.
+def test_a_stock_figure_and_a_closed_deal_no_longer_decide_the_offer(policy):
+    # Production 1 Nov: a VON fridge (new 22,495, 4 years, grade C) was priced from a
+    # 5,000 stock figure, raised to 8,500 by the closed-deal floor, then cut to 4,000
+    # by the margin backstop. The floor and the backstop are both gone, because the
+    # stock figure is no longer the base: the value comes from the new price.
     kw = _inputs(policy, brand="Von", model="VARM-11DHS", age_years=4.0, condition_grade="C",
-                 retail_price=22_495.0, price_verification=None,
-                 reference_resale_value=5_000.0, reference_source="sales_stock_exact",
-                 historical_team_avg=14_000.0)
-    result = compute_valuation(**kw)
-    assert result.floor_applied
-    assert result.opening_offer >= 14_000 * 0.6 - 500
+                 retail_price=22_495.0, price_verification=_verified(22_495))
+    plain = compute_valuation(**kw)
+    with_both = compute_valuation(**{**kw, "reference_resale_value": 5_000.0,
+                                     "reference_source": "sales_stock_exact",
+                                     "historical_team_avg": 14_000.0})
+    assert plain.opening_offer == with_both.opening_offer == 7_000   # 31% of new
+    assert "list_price_alert" in with_both.guardrails_fired          # flagged, not changed
+    assert not with_both.floor_applied and not with_both.ceiling_applied
+    assert with_both.decision != "review"
 
 
 # --------------------------------------------------------------------------

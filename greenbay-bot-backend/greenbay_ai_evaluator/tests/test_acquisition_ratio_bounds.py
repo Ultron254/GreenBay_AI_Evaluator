@@ -1,5 +1,10 @@
 """Guarantees on how much we will ever pay relative to resale value.
 
+Nov 2026: these ratios no longer price an offer. The engine pays one approved
+constant, 0.72 of the expected list price (engine/value_policy.py), and the
+calibrator is kept for the dashboard only. Its bounds are still asserted here
+so the dashboard cannot show a nonsense ratio.
+
 Measured on 344 live tracker rows the team's real acquisition ratios were
 cooker_oven 0.639, refrigerator 0.869, washing_machine 0.936 and tv_monitor
 1.054 -- TVs were being bought at ABOVE what they resell for. The clamp is the

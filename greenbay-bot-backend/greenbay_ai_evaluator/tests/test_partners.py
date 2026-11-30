@@ -254,8 +254,10 @@ class TestEvaluateOnPartnerSite:
         assert credit.customer_phone == "254712345678"
 
     def test_review_opens_no_credit_but_still_counts(self, db, kenya):  # noqa: F811
-        out = router.evaluate_trade_in(_req(partner={"slug": "mika"}), db)
+        # Over 5 years old (and under the 12-year nominal rule): a person decides.
+        out = router.evaluate_trade_in(_req(partner={"slug": "mika"}, age_years=7), db)
         assert out.decision == "review" and out.partner["credit_offer"] is None
+        assert out.opening_offer > 0   # the indication staff see; never a credit figure
         assert db.query(PartnerCredit).count() == 0
         assert [e.event_type for e in db.query(PartnerFunnelEvent).all()] == ["complete"]
 
@@ -870,7 +872,7 @@ class TestOpsFlow:
         ).dependant.query_params}
 
     def test_review_lead_gets_a_price_from_a_person(self, ops, db, kenya):  # noqa: F811
-        out = router.evaluate_trade_in(_req(partner={"slug": "mika"}), db)
+        out = router.evaluate_trade_in(_req(partner={"slug": "mika"}, age_years=7), db)
         assert out.partner["credit_offer"] is None
         leads = ops.get("/tradein/partners/admin/review-leads", headers=ops.admin).json()["items"]
         assert [x["session_id"] for x in leads] == [out.session_id]

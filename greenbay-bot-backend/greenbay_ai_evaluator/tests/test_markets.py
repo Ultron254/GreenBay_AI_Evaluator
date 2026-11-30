@@ -80,9 +80,21 @@ class TestEngineInLocalCurrency:
         assert a.defect_deduction_total == b.defect_deduction_total
 
     def test_defects_are_scaled_into_local_currency(self):
-        ke = _valuation()
-        ug = _valuation(retail_price=60000 * 28, defect_scale=28.0, currency="UGX", round_step=10000)
-        assert ug.defect_deduction_total == pytest.approx(ke.defect_deduction_total * 28)
+        # Nov 2026: a deduction is a share of the value (5% per missing part), no
+        # longer a KES amount, so it follows the currency by itself. The scale is
+        # still needed for the KES reference price inside the value.
+        missing = [{"type": "missing_shelf"}]
+        ke = _valuation(defects=missing)
+        ug = _valuation(defects=missing, retail_price=60000 * 28, defect_scale=28.0, currency="UGX",
+                        round_step=10000)
+        assert ke.defect_deduction_total > 0
+        assert ug.defect_deduction_total == pytest.approx(ke.defect_deduction_total * 28, rel=1e-4)
+        assert ug.value_target == pytest.approx(ke.value_target * 28, rel=1e-4)
+
+    def test_cosmetic_dents_are_not_deducted_in_any_currency(self):
+        assert _valuation().defect_deduction_total == 0
+        assert _valuation(retail_price=60000 * 28, defect_scale=28.0, currency="UGX",
+                          round_step=10000).defect_deduction_total == 0
 
     def test_trace_never_labels_local_figures_as_kes(self):
         ug = _valuation(retail_price=1_700_000, defect_scale=28.0, currency="UGX", round_step=10000)

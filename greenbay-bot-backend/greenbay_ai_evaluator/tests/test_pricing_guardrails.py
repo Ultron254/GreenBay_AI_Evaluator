@@ -1,10 +1,15 @@
 """
-Regression tests for the recent pricing-safety changes (Jun 2026):
+Regression tests for the pricing-safety rules:
 
   - New-price consistency ceiling (offer may never approach a new unit's price)
   - Per-category MAX_TRADEIN_TO_NEW resolution
   - reconcile_retail_price excludes frontend category-default estimates
-  - Tuned acquisition ratios for small/low-value appliances
+  - How two new-price sources are combined
+  - The dashboard's acquisition ratios (no longer used for offers)
+
+Nov 2026: the engine now prices from the value policy. The 60% new-price floor
+and the review-on-breach rule of the ceiling were removed with the base values
+that made them necessary; see test_pricing_policy_engine.py for the new rules.
 
 All deterministic — no network, DB, or LLM calls.
 """
@@ -13,7 +18,6 @@ import pytest
 
 from greenbay_ai_evaluator.engine.offer_engine import (
     DEFAULT_MAX_TRADEIN_TO_NEW,
-    NEW_PRICE_FLOOR_SAFETY,
     PricingPolicyData,
     _max_tradein_to_new,
     compute_valuation,
@@ -48,7 +52,9 @@ class TestMaxTradeInToNew:
         # the ceiling catches absurdity without clipping normal deals.
         assert _max_tradein_to_new("tv") == 0.70
         assert _max_tradein_to_new("refrigerator") == 0.70
-        assert _max_tradein_to_new("microwave") == 0.45
+        assert _max_tradein_to_new("microwave") == 0.50   # was 0.45; the policy's safety net is 0.50
+        assert _max_tradein_to_new("water_dispenser") == 0.50
+        assert _max_tradein_to_new("cooker_oven") == 0.60
         assert _max_tradein_to_new("kettle") == 0.30
 
     def test_separator_insensitive(self):
@@ -63,83 +69,75 @@ class TestMaxTradeInToNew:
 
 
 # ---------------------------------------------------------------------------
-# New-price consistency ceiling (STEP 11b)
+# New-price consistency ceiling: kept as a safety net
 # ---------------------------------------------------------------------------
 class TestNewPriceCeiling:
+    """The ceiling can no longer be breached by an inflated base value (a stock
+    median or a matrix row is not a base any more). What can still reach it is
+    the asking-price lift on a cheap like-new item, so that is what is tested."""
+
     def _inputs(self, policy, **over):
         base = dict(
             category="tv",
             brand="Sony",
             model="X90",
-            age_years=1.0,
+            age_years=0.3,
             condition_grade="A",
             condition_score=90.0,
             defects=[],
-            seller_asking_price=None,
+            # A very high ask: under ASKING_PRICE_MODE=blend it lifts the offer
+            # to 1.20 x value, which is over 70% of new for this item.
+            seller_asking_price=90_000.0,
             image_quality_score=85.0,
             risk_score=20.0,
             comparables=[],
             pricing_policy=policy,
-            retail_price=40_000.0,
-            # Anchor the "new price" at 40k via the blend, no internet source.
+            retail_price=6_000.0,
             price_verification={
-                "reconciled_price": 40_000,
+                "reconciled_price": 6_000,
+                "new_price_verified": True,
                 "num_real_sources": 4,
                 "num_sources": 4,
                 "sources": [],
             },
-            # Inflated resale base (45k for a 40k-new TV) so the raw offer
-            # clearly breaches the 0.70 ceiling.
-            reference_resale_value=45_000.0,
-            reference_source="sales_stock_exact",
-            has_matrix_match=True,
-            has_sales_stock_match=True,
         )
         base.update(over)
         return base
 
-    def test_offer_capped_below_new_price(self, policy):
+    def test_offer_capped_below_new_price(self, policy, monkeypatch):
+        monkeypatch.setenv("ASKING_PRICE_MODE", "blend")
         result = compute_valuation(**self._inputs(policy))
-        # TV ceiling is 70% of the 40k new price => 28,000 max.
-        assert result.opening_offer <= 28_000
-        assert "New-price ceiling" in result.guardrail_note
-
-    def test_breach_forces_human_review(self, policy):
-        result = compute_valuation(**self._inputs(policy))
-        # A breach must drop confidence below the 80% auto threshold.
-        assert result.confidence_score <= 75.0
-        assert result.decision == "review"
-
-    def test_prefers_internet_new_price_over_blend(self, policy):
-        # When a grounded internet new price exists, the anchor should rise to it
-        # (160k), so a legit offer is NOT spuriously capped.
-        inputs = self._inputs(policy)
-        inputs["price_verification"] = {
-            "reconciled_price": 40_000,
-            "num_real_sources": 4,
-            "num_sources": 4,
-            "sources": [{"source": "internet_lookup", "price": 160_000}],
-        }
-        result = compute_valuation(**inputs)
-        # Cap is now 0.70 * 160k = 112k, so the offer is not clipped to 28k.
-        assert result.opening_offer > 28_000
-
-    def test_small_structural_overshoot_clips_without_review_penalty(self, policy):
-        # A near-new grade-A item can exceed the cap by a few percent purely
-        # from the engine's own math (depr x cond x acq > cap ratio). That is
-        # NOT an unreliable input: clip silently, no confidence penalty.
-        inputs = self._inputs(policy, reference_resale_value=36_000.0)
-        result = compute_valuation(**inputs)
+        # TV ceiling is 70% of the 6,000 new price => 4,200 max.
+        assert result.opening_offer <= 4_200
         assert result.new_price_ceiling_applied is True
-        assert result.opening_offer <= 28_000
-        assert "small structural overshoot" in result.guardrail_note
+        assert "New-price ceiling" in result.guardrail_note
+        assert result.acquisition_ceiling <= 4_200
 
-    def test_large_breach_still_forces_review(self, policy):
-        # Default _inputs resale (45k vs 40k new) overshoots the cap by ~30%
-        # — a genuinely suspect offer/new-price pair must still be flagged.
+    def test_an_inflated_stock_figure_can_no_longer_breach_it(self, policy):
+        # The old breach: a 45,000 "resale" median for a TV that costs 40,000 new.
+        inputs = self._inputs(
+            policy, age_years=1.0, seller_asking_price=None, retail_price=40_000.0,
+            price_verification={"reconciled_price": 40_000, "new_price_verified": True,
+                                "num_real_sources": 4, "num_sources": 4, "sources": []},
+            reference_resale_value=45_000.0, reference_source="sales_stock_exact",
+            has_matrix_match=True, has_sales_stock_match=True,
+        )
+        result = compute_valuation(**inputs)
+        assert result.opening_offer <= 28_000          # 70% of 40,000
+        assert result.new_price_ceiling_applied is False
+        assert result.base_value_source == "new_price_formula"
+
+    def test_the_cap_is_measured_against_the_price_the_value_came_from(self, policy):
+        result = compute_valuation(**self._inputs(policy, seller_asking_price=None))
+        assert result.new_price_anchor == 6_000 and result.new_price_anchor_verified is True
+
+    def test_the_ceiling_alone_does_not_send_an_offer_to_a_person(self, policy, monkeypatch):
+        # It binds only where the policy's own arithmetic passes it, which is
+        # not a sign of an unreliable input.
+        monkeypatch.setenv("ASKING_PRICE_MODE", "blend")
         result = compute_valuation(**self._inputs(policy))
-        assert "flagged for review" in result.guardrail_note
-        assert result.confidence_score <= 75.0
+        assert result.new_price_ceiling_applied is True
+        assert result.decision != "review" and result.confidence_score >= 80
 
 
 # ---------------------------------------------------------------------------
@@ -270,6 +268,9 @@ class TestCombineNewPriceSignals:
 # Calibrated acquisition ratios — learned from the team's own evaluations
 # ---------------------------------------------------------------------------
 class TestCalibratedRatios:
+    """These ratios are for the dashboard only since Nov 2026: the engine pays
+    one approved constant (test_pricing_policy_engine.py::TestValueFormula)."""
+
     def test_calibrated_ratio_preferred_when_learned(self):
         from greenbay_ai_evaluator.services import reference_data_service as rds
         rds._calibrated_ratios["tv_monitor"] = {
@@ -300,11 +301,12 @@ class TestCalibratedRatios:
 
 
 # ---------------------------------------------------------------------------
-# New-price consistency floor (STEP 11c) — Jul 2026
-# The offer must not collapse to a token amount when a VERIFIED new price
-# exists (the "microwave priced at 1,000 vs new 17,000" class of bug).
+# The 60% new-price floor is gone (Nov 2026)
+# It rescued an under-sourced base value (the "microwave priced at 1,000 vs new
+# 17,000" bug) to 60% of the right answer. With the new price as the only base
+# there is nothing to rescue: the formula gives the right answer directly.
 # ---------------------------------------------------------------------------
-class TestNewPriceFloor:
+class TestNoNewPriceFloor:
     def _inputs(self, policy, **over):
         base = dict(
             category="microwave",
@@ -319,12 +321,10 @@ class TestNewPriceFloor:
             risk_score=20.0,
             comparables=[],
             pricing_policy=policy,
-            # Base value catastrophically under-sourced (a used listing was
-            # mistaken for new) -> raw offer collapses to a token amount.
-            retail_price=2_000.0,
+            retail_price=15_000.0,
             price_verification={
-                # Verified new price says the unit retails at 17,000 new.
-                "reconciled_price": 2_000,
+                "reconciled_price": 17_000,
+                "new_price_verified": True,
                 "num_real_sources": 2,
                 "num_sources": 2,
                 "sources": [{"source": "internet_lookup", "price": 17_000}],
@@ -333,48 +333,23 @@ class TestNewPriceFloor:
         base.update(over)
         return base
 
-    def test_collapsed_offer_raised_to_floor(self, policy):
+    def test_a_verified_new_price_is_priced_in_full_not_rescued(self, policy):
         result = compute_valuation(**self._inputs(policy))
-        # Expected-from-new for a 2y grade-B microwave is thousands, not
-        # hundreds; the floor must lift the offer well above the collapse.
-        assert result.new_price_floor_applied is True
-        assert result.opening_offer >= 2_000
-        assert "New-price floor" in result.guardrail_note
-
-    def test_floor_forces_human_review(self, policy):
-        result = compute_valuation(**self._inputs(policy))
-        assert result.confidence_score <= 75.0
-        assert result.decision == "review"
-
-    def test_floor_never_exceeds_new_price_ceiling(self, policy):
-        result = compute_valuation(**self._inputs(policy))
-        # Microwave MAX_TRADEIN_TO_NEW is 0.45 of the 17k anchor = 7,650.
-        assert result.opening_offer <= 7_650
-
-    def test_healthy_offer_untouched(self, policy):
-        # A well-sourced valuation must NOT trigger the floor.
-        inputs = self._inputs(
-            policy,
-            retail_price=17_000.0,
-            price_verification={
-                "reconciled_price": 17_000,
-                "num_real_sources": 3,
-                "num_sources": 3,
-                "sources": [{"source": "internet_lookup", "price": 17_000}],
-            },
-        )
-        result = compute_valuation(**inputs)
+        # 17,000 x 0.32 x exp(-0.15 x 1.5) x (17,000 / 11,000)^-0.30 = 3,812
+        assert result.opening_offer == 3_800
         assert result.new_price_floor_applied is False
+        assert result.decision != "review"
 
-    def test_unverified_anchor_never_inflates(self, policy):
-        # A frontend category-default guess must NOT raise the offer: with no
-        # price_verification the anchor is unverified, so no floor.
+    def test_a_tiny_stock_figure_cannot_collapse_the_offer(self, policy):
+        plain = compute_valuation(**self._inputs(policy))
+        inputs = self._inputs(policy, reference_resale_value=1_000.0, reference_source="sales_stock_exact")
+        assert compute_valuation(**inputs).opening_offer == plain.opening_offer
+
+    def test_an_unverified_figure_is_never_shown_as_an_offer(self, policy):
         inputs = self._inputs(policy, price_verification=None, retail_price=50_000.0)
         result = compute_valuation(**inputs)
         assert result.new_price_floor_applied is False
-
-    def test_safety_margin_is_conservative(self):
-        assert 0.4 <= NEW_PRICE_FLOOR_SAFETY <= 0.8
+        assert result.decision == "review"
 
 
 # ---------------------------------------------------------------------------

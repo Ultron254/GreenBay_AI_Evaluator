@@ -1,19 +1,32 @@
 """
-Deterministic offer engine for GreenBay trade-in valuations (v6).
+Deterministic offer engine for GreenBay trade-in valuations (v7).
 
-This module contains PURE COMPUTATION — no LLM calls, no network calls.
+This module contains PURE COMPUTATION: no LLM calls, no network calls.
 All data gathering (comparables, image scores, risk scores, reference data)
 must happen before calling ``compute_valuation()``.
 
 Every intermediate value is returned in the ``ValuationResult`` so it can
 be stored for full auditability.
 
-v6 changes:
-  - Data-driven acquisition ratios from 1,697 real sales
-  - Linear-interpolation depreciation curve with category modifiers
-  - Condition factors: A=1.00, B=0.85, C=0.70, D=route-to-human
-  - Confidence scoring aware of matrix + sales-stock matches
-  - 80% confidence floor for customer-facing prices
+v7 (Nov 2026) prices from the value policy in ``engine/value_policy.py``,
+which carries the numbers and the evidence for each:
+
+    value target = new price x share of new x age factor x price level x condition
+    offer        = value target, taken with the asking price, capped, rounded
+
+  - one approved constant (0.72 of the expected list price) in place of the
+    learned acquisition ratios, which no longer touch an offer
+  - every brand multiplier is 1.00
+  - a pricing-matrix row is a BUY price: weak evidence on a model match, never a base
+  - the stock sheet (a frozen copy from 23 May 2026) is never a base value
+  - condition 1.10 / 1.00 / 0.80 applied once; age is charged by the curve only
+  - no shilling deductions for cosmetic wear, 5% per missing part (at most 10%),
+    a functional fault goes to a person
+  - no image-quality multiplier, no closed-deal floor or ceiling, no 60%
+    new-price floor, no margin backstop
+  - the engine shows a figure on its own only when the new price is verified,
+    the item is 5 years old or younger, there is no functional fault and the
+    offer is at or under the auto-offer limit; everything else is "review"
 """
 
 from __future__ import annotations
@@ -21,25 +34,24 @@ from __future__ import annotations
 # Bump by hand whenever pricing behaviour changes. The outcome ledger stamps
 # every evaluation with it (services/outcome_service.engine_version), so
 # outcomes can be compared engine by engine.
-ENGINE_VERSION = "6.5.0-2026-11-30"
+ENGINE_VERSION = "7.0.0-2026-11-30"
 
-import re
 from dataclasses import dataclass, field
 from typing import Any
 
 from loguru import logger
 
-from greenbay_ai_evaluator.config import (
-    DEFECT_DEDUCTIONS,
-    DEFAULT_DEFECT_DEDUCTION,
-)
-from greenbay_ai_evaluator.services.reference_data_service import (
-    get_category_acquisition_ratio,
-)
+from greenbay_ai_evaluator.engine import pricing_settings
+from greenbay_ai_evaluator.engine import value_policy as vp
+from greenbay_ai_evaluator.engine.pricing_settings import PricingSettings
 
 
 # ---------------------------------------------------------------------------
-# Depreciation curve — derived from pricing matrix age bands.
+# LEGACY depreciation curve and condition factors. Offers no longer use them:
+# the value policy has its own age curve per category (this one was too steep
+# for fridges) and its own condition multipliers. They are kept only because
+# the dashboard's ratio calibrator (reference_data_service.
+# compute_calibrated_ratios) is defined against them.
 # Tuples of (age_years_midpoint, remaining_value_fraction).
 # ---------------------------------------------------------------------------
 _DEPRECIATION_CURVE: list[tuple[float, float]] = [
@@ -68,68 +80,27 @@ _CATEGORY_DEPRECIATION_MODIFIERS: dict[str, float] = {
     "microwave": 0.90,
 }
 
-# Condition multipliers (v6 — aligned with matrix grade logic)
+# LEGACY condition multipliers (see the note above). The live ones are
+# value_policy's 1.10 / 1.00 / 0.80.
 CONDITION_FACTORS: dict[str, float] = {
     "A": 1.00,
     "B": 0.85,
     "C": 0.70,
 }
 
-# Floor/ceiling guardrails: prevent wild outliers relative to team history.
-PRICE_FLOOR_RATIO: float = 0.60
-PRICE_CEILING_RATIO: float = 1.50
-# Hard upper bound on offer / estimated_resale_value. Above this there is no
-# resale margin left; 0.95 leaves the calibrated ratios (max 0.90) untouched
-# and only catches offers a guardrail pushed into loss-making territory.
-MAX_OFFER_TO_RESALE: float = 0.95
-
 # Hard consistency ceiling: a used trade-in offer may never approach the price
-# of a brand-new unit. This is the strongest sanity net — it catches both
-# over-valuation (offer too high) AND a wrongly-low sourced new price (which
-# would otherwise let the offer exceed "new").
-#
-# Calibrated Jul 2026 against the internal team's own closed evaluations
-# (n=114 pairs). The team's median pay-ratio vs new: TV 0.59 (IQR 0.47-0.77),
-# fridge 0.50 (0.40-0.93), washer 0.52 (0.42-1.04), microwave 0.26, cooker
-# 0.33. The previous caps (TV 0.45, fridge/washer 0.50) sat AT or BELOW the
-# team's median — mathematically forbidding the engine from matching the team
-# on half of all good units. Caps now sit near the team's ~P80 so they catch
-# absurdity without clipping normal deals; the *targeting* is done by the
-# calibrated acquisition ratios, not by this ceiling.
-DEFAULT_MAX_TRADEIN_TO_NEW: float = 0.60
-MAX_TRADEIN_TO_NEW: dict[str, float] = {
-    "tv": 0.70, "tv_monitor": 0.70,
-    "refrigerator": 0.70, "fridge": 0.70, "freezer": 0.70, "chiller": 0.70,
-    "washing_machine": 0.70, "dishwasher": 0.70,
-    "cooker": 0.60, "cooker_oven": 0.60, "oven": 0.60,
-    "microwave": 0.45, "water_dispenser": 0.45, "air_fryer": 0.45,
-    "soundbar": 0.40, "woofer": 0.40, "speaker": 0.40, "home_theatre": 0.40,
-    "fan": 0.35, "iron_box": 0.30, "kettle": 0.30, "blender": 0.30,
-}
+# of a brand-new unit. Kept as a safety net (it catches both an offer that is
+# too high and a sourced new price that is too low): 0.70 for fridges,
+# freezers, TVs and washers, 0.60 for cookers, 0.50 for microwaves and
+# dispensers, 0.45 for anything else. Staff paid over 0.70 of new on 3 of 57
+# purchases. The table itself lives with the rest of the policy.
+DEFAULT_MAX_TRADEIN_TO_NEW: float = vp.DEFAULT_NEW_PRICE_CEILING
+MAX_TRADEIN_TO_NEW: dict[str, float] = vp.NEW_PRICE_CEILING
 
 
 def _max_tradein_to_new(category: str) -> float:
     """Resolve the max offer-to-new ratio for a category (separator-insensitive)."""
-    if not category:
-        return DEFAULT_MAX_TRADEIN_TO_NEW
-    key = re.sub(r"[\s\-/]+", "_", category.lower().strip())
-    if key in MAX_TRADEIN_TO_NEW:
-        return MAX_TRADEIN_TO_NEW[key]
-    for k, v in MAX_TRADEIN_TO_NEW.items():
-        if k in key or key in k:
-            return v
-    return DEFAULT_MAX_TRADEIN_TO_NEW
-
-
-# Lower consistency floor (STEP 11c): when a VERIFIED new-price signal exists,
-# the offer must not collapse to a token amount (e.g. KES 1,000 for a microwave
-# that retails at 17,000 new). The floor is the engine's own math re-derived
-# straight from the new price — new_price x depreciation x condition − defects,
-# then x acquisition ratio — scaled by a safety margin so legitimately cheap
-# outcomes (very old / battered units) still pass. A breach means the base
-# value was under-sourced (e.g. a used listing mistaken for new), so the offer
-# is raised to the floor AND routed to human review.
-NEW_PRICE_FLOOR_SAFETY: float = 0.60
+    return vp.new_price_ceiling_share(category)
 
 
 def select_new_price_estimate(
@@ -245,6 +216,23 @@ class ValuationResult:
     new_price_anchor: float = 0.0          # what the new-price ceiling was measured against
     new_price_anchor_verified: bool = False
     guardrails_fired: list[str] = field(default_factory=list)  # in the order they fired
+
+    # Value policy (v7). Added beside the fields above; nothing was renamed.
+    value_target: float = 0.0              # new price x share x age x level x condition
+    policy_value: float = 0.0              # after matrix evidence and missing-part deductions
+    indicative_offer: float = 0.0          # the figure staff see when a person decides
+    instant_offer: bool = False            # True when the engine may show the figure itself
+    review_reasons: list[str] = field(default_factory=list)  # why a person decides
+    pricing_preset: str = ""               # PRICING_PRESET in force
+    pricing_tv_preset: str = ""            # PRICING_TV_PRESET in force ("" = same preset)
+    asking_price_mode: str = ""            # ASKING_PRICE_MODE in force
+    offer_cap_only: float = 0.0            # the asking price used only as a cap
+    offer_asking_blend: float = 0.0        # the research's full asking-price rule
+    auto_offer_limit: float = 0.0          # in the evaluation's currency
+    evidence_score: float = 0.0            # the evidence count, before the policy gate
+    new_price_agreement: str = ""          # how the new-price sources agreed
+    functional_faults: list[str] = field(default_factory=list)
+    policy_breakdown: dict[str, Any] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -431,10 +419,11 @@ def _compute_confidence(
 # Round price to nearest step (multi-currency)
 # ---------------------------------------------------------------------------
 def _round_price(value: float, round_step: int = 500) -> float:
-    """Round a price to the nearest *round_step*."""
+    """Round a price to the nearest *round_step*, halves up (Python's round()
+    sends 2,250 to 2,000 and 2,750 to 3,000, which surprised everyone)."""
     if value <= 0:
         return 0.0
-    return round(value / round_step) * round_step
+    return vp.round_half_up(value, round_step)
 
 
 def _round_kes_500(value: float) -> float:
@@ -581,8 +570,32 @@ def reconcile_retail_price(
 
 
 # ---------------------------------------------------------------------------
-# Main entry point (v6)
+# Main entry point (v7 value policy)
 # ---------------------------------------------------------------------------
+_GRADE_WORDS: dict[str, str] = {
+    "A": "like new", "B": "used, works well", "C": "visible wear, fully working", "D": "not working",
+}
+
+# Confidence the wizard and the outcome ledger read as "the engine priced this
+# on its own" (frontend showResults and outcome_service both test >= 80).
+AUTO_OFFER_CONFIDENCE: float = 80.0
+# A person confirms: the score is held under the gate, as every forced review was.
+REVIEW_CONFIDENCE_CAP: float = 75.0
+# The wizard's category guess is not a price for this item.
+GUESS_CONFIDENCE_CAP: float = 60.0
+# Photos scoring under this are too poor to judge condition from. There is no
+# price penalty for poor photos any more: less information widens the range, it
+# does not lower the price, so the evaluation goes to a person.
+POOR_PHOTO_SCORE: float = 50.0
+
+
+def _fnum(v: Any) -> float:
+    try:
+        return float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def compute_valuation(
     *,
     category: str,
@@ -599,13 +612,17 @@ def compute_valuation(
     pricing_policy: PricingPolicyData,
     retail_price: float,
     price_verification: dict[str, Any] | None = None,
+    # Same-model closed-deal average. Recorded as evidence in the trace and the
+    # confidence score; it no longer floors or caps the offer.
     historical_team_avg: float | None = None,
-    # v6 new parameters
+    # A pricing-matrix row for this item (reference_source == "matrix") or the
+    # stock sheet's list price for this model ("sales_stock_exact"). Neither is
+    # a base value any more: see reference_match_type and stock_list_price.
     reference_resale_value: float | None = None,
     reference_source: str = "",
     # The age (years) and grade the matrix row itself is priced at, when the
-    # sheet states them. The row is already a used-item price, so the engine
-    # adjusts only for the DIFFERENCE between the row and the customer's item.
+    # sheet states them. The row is a buy price for that age and grade, so only
+    # the DIFFERENCE between the row and the customer's item is applied.
     reference_age_years: float | None = None,
     reference_grade: str | None = None,
     # True when retail_price is the wizard's per-category guess and not a
@@ -620,173 +637,293 @@ def compute_valuation(
     # only when renormalise_unavailable_sources is True (default False).
     unavailable_sources: list[str] | None = None,
     renormalise_unavailable_sources: bool = False,
-    # Nov 2026: DEFECT_DEDUCTIONS are KES amounts. A Uganda or Nigeria
-    # evaluation is priced in UGX/NGN, so the deductions are multiplied by
-    # local units per KES (1.0 for Kenya leaves every Kenyan price unchanged).
+    # Local currency units per KES (1.0 for Kenya, which leaves every Kenyan
+    # price unchanged). Every KES constant of the policy is converted with it:
+    # the reference prices of the price-level factor, the minimum offer, the
+    # auto-offer limit. The name is from when it only scaled defect deductions.
     defect_scale: float = 1.0,
     currency: str = "KES",
+    # Nov 2026 value policy.
+    # How the matrix row matched: "model" (weak evidence, blended at a quarter
+    # weight) or "brand_size" (confidence only). Anything else: confidence only.
+    reference_match_type: str = "",
+    # The list price of this exact model in the stock sheet, when known. Used
+    # only to raise an alert when the offer is above 80% of it.
+    stock_list_price: float | None = None,
+    # Reasons found before the engine ran for which a person must look (for
+    # example the photos showing a grade two below the seller's).
+    person_reasons: list[str] | None = None,
+    # PRICING_PRESET, PRICING_TV_PRESET, ASKING_PRICE_MODE and
+    # AUTO_OFFER_MAX_KES. None reads them now, all four together.
+    settings: PricingSettings | None = None,
 ) -> ValuationResult:
-    """Deterministic valuation computation (v6 data-driven formula).
+    """Deterministic valuation (v7): the value policy of engine/value_policy.py.
 
-    The caller resolves the best data source (sales stock > matrix > external)
-    and passes it via *reference_resale_value* / *reference_source*.
+        value target = new price x share of new for the category x age factor
+                       x price-level factor x condition
+        offer        = value target, taken with the asking price, capped, rounded
 
-    Formula:
-      resale_value = new_price * depreciation_factor(age) * condition_factor(grade)
-      trade_in_offer = resale_value * acquisition_ratio[category]
+    One formula path. A pricing-matrix row for the same model is weak evidence
+    (a quarter weight, held within 25% of the value target); the stock sheet,
+    closed-deal history, brand and photo quality no longer move the price.
+
+    The engine shows the figure on its own only when the new price is verified,
+    the item is 5 years old or younger, no functional fault is reported, and
+    the offer is at or under the auto-offer limit. Everything else comes back
+    as decision "review" with the figure attached as an indication for staff.
     """
-    trace_lines: list[str] = []
+    cfg = settings or pricing_settings.current()
+    preset = vp.preset_name(cfg.preset)
+    scale = defect_scale if defect_scale and defect_scale > 0 else 1.0
+    cur = (currency or "KES").strip() or "KES"
+    # Kenya rounds 500 from 5,000 upward and 100 below; another market keeps
+    # its own configured step.
+    policy_step: float | None = None if cur == "KES" else float(round_step or 0) or None
     guardrails_fired: list[str] = []  # outcome ledger snapshot; never read here
-    trace_lines.append("PRICE CALCULATION BREAKDOWN (v6 data-driven)")
-    trace_lines.append("=" * 50)
-    trace_lines.append(
-        f"Product: {brand} {model} {category} "
-        f"({age_years:.1f} years, Condition {condition_grade})"
-    )
-    trace_lines.append("")
-
-    # -- STEP 1: Determine base resale value ---------------------------------
-    grade_upper = condition_grade.upper().strip() if condition_grade else "C"
-    cond_mult = condition_factor(grade_upper)
-    if cond_mult is None:
-        cond_mult = 0.70
-
-    if reference_resale_value and reference_resale_value > 0 and reference_source in (
-        "sales_stock_exact", "sales_stock_category"
-    ):
-        # Sales stock gives us a real resale price — use directly
-        base_value = reference_resale_value
-        base_value_source = reference_source
-        trace_lines.append(
-            f"Base value ({reference_source}): "
-            f"median resale from GreenBay stock = KES {base_value:,.0f}"
-        )
-    elif reference_resale_value and reference_resale_value > 0 and reference_source == "matrix":
-        # A matrix row is the price of a USED item at the row's own age band
-        # and grade. Multiplying it by the full depreciation and condition
-        # factors charged age and wear a second time (a 2-year-old Grade B
-        # fridge priced from a "1 to 2 years, Grade B" row lost a further 43%).
-        # Adjust only for how the customer's item differs from the row.
-        depr_item = depreciation_factor(age_years, category)
-        depr_row = (
-            depreciation_factor(reference_age_years, category)
-            if reference_age_years is not None and reference_age_years >= 0 else depr_item
-        )
-        cond_row = CONDITION_FACTORS.get(str(reference_grade or "").upper(), cond_mult)
-        age_adj = _clamp(depr_item / depr_row if depr_row > 0 else 1.0, 0.4, 1.5)
-        cond_adj = _clamp(cond_mult / cond_row if cond_row > 0 else 1.0, 0.6, 1.2)
-        base_value = reference_resale_value * age_adj * cond_adj
-        base_value_source = "matrix"
-        trace_lines.append(
-            f"Base value (matrix row for this item): KES {reference_resale_value:,.0f} "
-            f"x age adjustment {age_adj:.2f} x condition adjustment {cond_adj:.2f} "
-            f"= KES {base_value:,.0f}"
-        )
-    else:
-        # Fallback: use reconciled/frontend retail price + depreciation
-        effective_retail = retail_price
-        if price_verification and price_verification.get("reconciled_price"):
-            reconciled = price_verification["reconciled_price"]
-            # The verified price is used as found. It used to be ignored when it
-            # was more than 5x (or under a fifth of) the wizard's category
-            # guess, so a 330,000 fridge was priced as a 65,000 one and paid
-            # LESS than a 325,000 fridge. Outliers are already screened by the
-            # lookup's own sanity bands.
-            if reconciled > 0:
-                effective_retail = reconciled
-
-        depr = depreciation_factor(age_years, category)
-        base_value = effective_retail * depr * cond_mult
-        base_value_source = "external_research"
-        trace_lines.append(
-            f"Base value (external): KES {effective_retail:,.0f} "
-            f"* depr {depr:.3f} * cond {cond_mult:.2f} = KES {base_value:,.0f}"
-        )
-
-    # -- STEP 2: Brand adjustment --------------------------------------------
+    reasons: list[str] = []           # why a person must decide, in plain words
+    pv = price_verification or {}
     brand_key = brand.strip() if brand else ""
-    brand_premium = pricing_policy.brand_premium_json.get(brand_key, 1.0)
-    brand_adjusted_value = base_value * brand_premium
-    if brand_premium != 1.0:
-        trace_lines.append(f"Brand premium ({brand_key}: {brand_premium}): KES {brand_adjusted_value:,.0f}")
+    grade_upper = condition_grade.upper().strip() if condition_grade else "C"
+    if grade_upper not in ("A", "B", "C", "D"):
+        grade_upper = "C"
+    age = max(_fnum(age_years), 0.0)
+    asking = _fnum(seller_asking_price) if seller_asking_price else 0.0
 
-    # -- STEP 3: Condition already applied in base_value for matrix/external --
-    # For sales stock sources, condition was already factored in at sale time,
-    # but we still apply it as a quality multiplier
-    if base_value_source in ("sales_stock_exact", "sales_stock_category"):
-        condition_adjusted_value = brand_adjusted_value * cond_mult
-        trace_lines.append(
-            f"Condition multiplier ({grade_upper}: {cond_mult}): "
-            f"KES {condition_adjusted_value:,.0f}"
+    def money(v: float) -> str:
+        return f"KES {v:,.0f}"
+
+    # -- STEP 1: the new price, and whether anyone verified it ---------------
+    internet_new = 0.0
+    for s in (pv.get("sources") or []):
+        if s.get("source") == "internet_lookup" and not s.get("discarded"):
+            internet_new = max(internet_new, _fnum(s.get("price")))
+    reconciled = _fnum(pv.get("reconciled_price"))
+    new_price = reconciled if reconciled > 0 else (internet_new if internet_new > 0 else _fnum(retail_price))
+    # Verified only when a genuine new-price signal exists. The reconciled value
+    # can be the wizard's category guess carried through, which is not one.
+    anchor_verified = bool(pv) and (internet_new > 0 or bool(pv.get("new_price_verified")))
+    agreement = str(pv.get("new_price_agreement") or "").strip().lower()
+
+    # -- STEP 2: defects -----------------------------------------------------
+    # Cosmetic wear is what grade B or C already means: no deduction. A missing
+    # part costs 5% (at most 10%). A functional fault is never priced here.
+    defect_details: list[dict[str, Any]] = []
+    missing_parts = 0
+    faults: list[str] = []
+    for defect in defects or []:
+        defect_type = str(defect.get("type", "unknown")).lower().replace(" ", "_")
+        kind = vp.classify_defect(defect)
+        if kind == vp.MISSING_PART:
+            missing_parts += 1
+        elif kind == vp.FUNCTIONAL_FAULT:
+            label = str(defect.get("description") or defect_type).strip()[:80] or defect_type
+            if label not in faults:
+                faults.append(label)
+        defect_details.append({
+            "type": defect_type, "class": kind,
+            "source": str(defect.get("source") or "seller"),
+            "deduction_share": 0.0, "deduction": 0.0,
+        })
+
+    # -- STEP 3: the policy --------------------------------------------------
+    matrix_price = None
+    matrix_kind = ""
+    if reference_resale_value and reference_resale_value > 0 and reference_source == "matrix":
+        matrix_price = float(reference_resale_value)
+        matrix_kind = (reference_match_type or "").strip().lower()
+    list_price_known = _fnum(stock_list_price)
+    if list_price_known <= 0 and reference_source == "sales_stock_exact":
+        list_price_known = _fnum(reference_resale_value)
+
+    priced = vp.price_item(
+        category, new_price, age, grade_upper,
+        asking=asking or None, preset=preset, tv_preset=cfg.tv_preset or None,
+        asking_mode=cfg.asking_price_mode,
+        matrix_price=matrix_price, matrix_match=matrix_kind,
+        matrix_age=reference_age_years, matrix_grade=reference_grade,
+        missing_parts=missing_parts, kes_scale=scale, round_step=policy_step,
+    )
+    b = priced.breakdown
+    per_part = priced.value_evidence * vp.MISSING_PART_SHARE
+    left = priced.deduction_amount
+    for d in defect_details:
+        if d["class"] == vp.MISSING_PART and left > 0:
+            amount = min(per_part, left)
+            d["deduction_share"] = round(amount / priced.value_evidence, 4) if priced.value_evidence else 0.0
+            d["deduction"] = round(amount, 2)
+            left -= amount
+
+    base_value = priced.value_formula
+    base_value_source = "new_price_formula" if anchor_verified else "formula_unverified_price"
+    if priced.matrix.get("used"):
+        base_value_source = "formula+matrix_model"
+        guardrails_fired.append("matrix_evidence")
+    if priced.min_path_floor_applied:
+        guardrails_fired.append("min_path_floor")
+    opening_offer = priced.offer
+    acquisition_ceiling = priced.ceiling
+    if new_price <= 0:
+        # No new price of any kind: there is no value to compute. The only
+        # indication staff get is the asking-price rule (77% of the ask).
+        base_value_source = "asking_rule_only"
+        opening_offer = (
+            min(vp.round_offer(vp.PRESETS[preset]["ask_share"] * asking, policy_step), asking)
+            if asking else 0.0
+        )
+        acquisition_ceiling = opening_offer
+    estimated_resale_value = vp.round_offer(priced.list_price_estimate, policy_step)
+    new_price_ceiling_applied = priced.new_price_ceiling_applied
+    if new_price_ceiling_applied:
+        guardrails_fired.append("new_price_ceiling")
+    if asking and opening_offer >= asking - 1e-6 and priced.value > asking:
+        guardrails_fired.append("asking_cap")
+    if asking and priced.asking.get("basis") == "lifted_by_asking_price":
+        guardrails_fired.append("asking_lift")
+
+    # -- STEP 4: the trace staff read ----------------------------------------
+    t: list[str] = []
+    t.append(f"HOW THIS PRICE WAS WORKED OUT (value policy, {preset} level)")
+    t.append("=" * 50)
+    t.append(
+        f"Item: {brand} {model} {category}, {age:.1f} years old, "
+        f"grade {grade_upper} ({_GRADE_WORDS.get(grade_upper, '')})"
+    )
+    t.append("")
+    if anchor_verified:
+        how = {
+            vp.PRICE_AGREE: "verified, two sources agree",
+            vp.PRICE_MEDIAN: "verified, the middle of three or more sources",
+            vp.PRICE_UNCERTAIN: "two sources differ by 25 to 60%, the figure is their geometric mean",
+            vp.PRICE_CONFLICT: "two sources are more than 60% apart, probably two different variants",
+        }.get(agreement, "verified from a live market source")
+    elif retail_price_is_guess:
+        how = "NOT VERIFIED, this is the wizard's guess for the category, not a price for this item"
+    else:
+        how = "NOT VERIFIED, no live market source returned a price"
+    t.append(f"1. New price: {money(new_price)} ({how}).")
+    t.append(
+        f"2. Share of new: {b.S:.0%}. That is what GreenBay pays for a six-month-old "
+        f"{b.category.replace('_', ' ')} in standard condition whose new price is "
+        f"{money(b.reference_price)}."
+    )
+    t.append(
+        f"3. Age {b.age_years:.1f} years: x {b.age_factor:.2f} (no loss in the first six months, then "
+        f"{b.k:.0%} a year to year 3, then {b.k_old:.0%} a year)."
+    )
+    if b.new_price > 0 and b.reference_price > 0:
+        t.append(
+            f"4. Price level: x {b.level_factor:.2f} (a dearer item is paid a smaller share of new; "
+            f"this one costs {b.new_price / b.reference_price:.2f} times the reference price)."
+        )
+    t.append(
+        f"5. Condition grade {grade_upper}: x {b.condition:.2f} "
+        f"(like new 1.10, used and working 1.00, visible wear 0.80). Brand: no adjustment."
+    )
+    cap_note = (
+        f" Held at {b.grade_cap:.0%} of new, the most paid for grade {b.grade}." if b.grade_cap_applied else ""
+    )
+    t.append(
+        f"   Value target: {money(b.new_price)} x {b.S:.2f} x {b.age_factor:.2f} x {b.level_factor:.2f} "
+        f"x {b.condition:.2f} = {money(priced.value_formula)} ({b.share:.0%} of new).{cap_note}"
+    )
+    m = priced.matrix
+    if m.get("used"):
+        t.append(
+            f"6. Pricing matrix: a row for this model, {money(m['row_price'])} (a past buy price"
+            + (f" at {reference_age_years:.1f} years" if reference_age_years is not None else "")
+            + (f", grade {reference_grade}" if reference_grade else "")
+            + f"). Moved to this item's age and grade: {money(m['moved'])}; held within 25% of the "
+            f"value target: {money(m['bounded'])}; blended at a quarter weight: {money(priced.value_evidence)}."
+        )
+    elif m.get("row_price"):
+        t.append(
+            f"6. Pricing matrix: a row for the same brand and size ({money(m['row_price'])}), not this "
+            f"model. It supports the identification and does not change the price."
         )
     else:
-        condition_adjusted_value = brand_adjusted_value
-        trace_lines.append(
-            f"Condition ({grade_upper}: {cond_mult}): already applied in base value"
+        t.append("6. Pricing matrix: no row for this model. The value target stands.")
+    if priced.min_path_floor_applied:
+        t.append(
+            f"   Held at 85% of the value target ({money(priced.value_evidence)}): no other evidence "
+            f"may pull the value further down."
+        )
+    if missing_parts:
+        t.append(
+            f"7. Missing parts: {missing_parts}, minus {priced.deduction_share:.0%} "
+            f"({money(priced.deduction_amount)}; 5% each, at most 10%). Cosmetic wear is not deducted: "
+            f"the grade already covers it."
+        )
+    else:
+        t.append("7. Deductions: none. Cosmetic wear is already in the grade; only missing parts are deducted.")
+    t.append(f"   Our value: {money(priced.value)}.")
+    if asking:
+        if priced.value >= asking:
+            ask_line = "at or below our value, so it is paid in full"
+        elif cfg.asking_price_mode == "blend" and priced.asking.get("basis") == "lifted_by_asking_price":
+            ask_line = (
+                "above our value. 77% of it is more than our value, so the offer follows it up, "
+                "to at most 20% above our value"
+            )
+        else:
+            ask_line = "above our value, so the offer stays at our value"
+        t.append(f"8. Asking price: {money(asking)}, {ask_line}.")
+        if priced.asking.get("ask_under_half_value"):
+            t.append("   The asking price is under half our value: check the item and its faults before paying.")
+        other = priced.offer_blend if cfg.asking_price_mode == "cap_only" else priced.offer_cap_only
+        other_name = (
+            "the full asking-price rule (not live)" if cfg.asking_price_mode == "cap_only"
+            else "using the asking price only as a cap (not live)"
+        )
+        t.append(f"   For comparison, {other_name} would offer {money(other)}.")
+    else:
+        t.append("8. Asking price: none given.")
+    ceiling_share = vp.new_price_ceiling_share(category)
+    t.append(
+        f"9. Limits: never above {ceiling_share:.0%} of new ({money(priced.new_price_cap)})"
+        + (", which capped this offer" if new_price_ceiling_applied else ", not reached")
+        + (". Rounded to the nearest 500 (100 under 5,000)." if policy_step is None
+           else f". Rounded to the nearest {policy_step:,.0f}.")
+    )
+    if new_price > 0:
+        t.append(f"Figure: {money(opening_offer)} ({opening_offer / new_price:.0%} of the new price).")
+    else:
+        t.append(f"Figure: {money(opening_offer)}.")
+    t.append(
+        f"The most we would pay after one improvement: {money(acquisition_ceiling)}. "
+        f"Expected list price at the usual 1.39 mark-up: {money(estimated_resale_value)}."
+    )
+    if historical_team_avg and historical_team_avg > 0:
+        t.append(
+            f"Closed deals for this model average {money(historical_team_avg)}. "
+            f"Recorded as evidence; it does not change the figure."
         )
 
-    # -- STEP 4: Defect deductions -------------------------------------------
-    cat_lower = category.lower().strip() if category else ""
-    cat_deductions = DEFECT_DEDUCTIONS.get(cat_lower, {})
+    # -- STEP 5: list-price alert (never changes the price) ------------------
+    guardrail_note = ""
+    if new_price_ceiling_applied:
+        guardrail_note = (
+            f"New-price ceiling: the offer was held at {ceiling_share:.0%} of the new price "
+            f"({money(new_price)}), {money(priced.new_price_cap)}."
+        )
+    if list_price_known > 0 and opening_offer > vp.LIST_PRICE_ALERT_SHARE * list_price_known:
+        alert = (
+            f"List-price alert: the offer of {money(opening_offer)} is "
+            f"{opening_offer / list_price_known:.0%} of this model's list price in the stock sheet "
+            f"({money(list_price_known)}). Above {vp.LIST_PRICE_ALERT_SHARE:.0%} leaves less than the "
+            f"usual margin. The price was not changed."
+        )
+        logger.warning(alert)
+        t.append(f"ALERT: {alert}")
+        guardrails_fired.append("list_price_alert")
+        guardrail_note = (guardrail_note + " " + alert).strip()
 
-    defect_details: list[dict[str, Any]] = []
-    defect_total = 0.0
-
-    for defect in defects:
-        defect_type = defect.get("type", "unknown").lower().replace(" ", "_")
-        kes = cat_deductions.get(defect_type, DEFAULT_DEFECT_DEDUCTION)
-        amount = kes * (defect_scale if defect_scale and defect_scale > 0 else 1.0)
-        defect_details.append({"type": defect_type, "deduction_kes": kes, "deduction": amount})
-        defect_total += amount
-
-    max_deduction = condition_adjusted_value * 0.60
-    defect_total = min(defect_total, max_deduction)
-
-    after_defects = condition_adjusted_value - defect_total
-    if defect_total > 0:
-        trace_lines.append(f"Defect deductions: -KES {defect_total:,.0f}")
-        trace_lines.append(f"After defects: KES {after_defects:,.0f}")
-
-    # -- STEP 5: Image quality penalty ---------------------------------------
-    image_quality_penalty_applied = False
-    if image_quality_score < 50:
-        after_defects *= 0.95
-        image_quality_penalty_applied = True
-        guardrails_fired.append("image_quality_penalty")
-        trace_lines.append(f"Image quality penalty (-5%): KES {after_defects:,.0f}")
-
-    # -- STEP 6: Estimated resale value --------------------------------------
-    estimated_resale_value = _round_price(max(0.0, after_defects), round_step)
-    trace_lines.append(f"Estimated resale value: KES {estimated_resale_value:,.0f}")
-
-    # -- STEP 7: Trade-in acquisition factor (v6 — category-specific) --------
-    acq_ratio = get_category_acquisition_ratio(category)
-    acquisition_price = _round_price(estimated_resale_value * acq_ratio, round_step)
-    trace_lines.append(
-        f"Acquisition ratio ({category}: {acq_ratio}): "
-        f"KES {acquisition_price:,.0f}"
-    )
-
-    # -- STEP 8: Ceiling, opening, walkaway ----------------------------------
-    acquisition_ceiling = _round_price(acquisition_price * 1.3, round_step)
-    opening_offer = acquisition_price
-    walkaway_limit = _round_price(acquisition_price * 0.7, round_step)
-
-    # -- STEP 9: Confidence score --------------------------------------------
+    # -- STEP 6: evidence score ----------------------------------------------
     # Use REAL sources only (a frontend category-default guess must not inflate
     # confidence or make a fabricated price look verified).
-    if price_verification:
-        num_pv_sources = price_verification.get(
-            "num_real_sources", price_verification.get("num_sources", 0)
-        )
-    else:
-        num_pv_sources = 0
-    has_vision = bool(
-        price_verification
-        and (price_verification.get("google_lens_data") or price_verification.get("vision_analysis"))
-    )
+    num_pv_sources = pv.get("num_real_sources", pv.get("num_sources", 0)) if pv else 0
+    has_vision = bool(pv and (pv.get("google_lens_data") or pv.get("vision_analysis")))
     has_historical = bool(historical_team_avg and historical_team_avg > 0)
-    confidence_score = _compute_confidence(
+    evidence_score = _compute_confidence(
         comparables_count=len(comparables),
         image_quality_score=image_quality_score,
         has_seller_asking=seller_asking_price is not None,
@@ -802,235 +939,121 @@ def compute_valuation(
         renormalise_unavailable_sources=renormalise_unavailable_sources,
     )
 
-    # -- STEP 10: Risk adjustment --------------------------------------------
+    # -- STEP 7: risk --------------------------------------------------------
     risk_adjustment_applied = False
-    needs_review_risk = risk_score > 70
     if risk_score > 50:
-        acquisition_ceiling = round(acquisition_ceiling * 0.90, 2)
+        acquisition_ceiling = max(
+            vp.round_offer(acquisition_ceiling * 0.90, policy_step), opening_offer,
+        )
         risk_adjustment_applied = True
         guardrails_fired.append("risk_ceiling_cut")
-        trace_lines.append(f"Risk adjustment (-10% ceiling): KES {acquisition_ceiling:,.0f}")
+        t.append(f"Risk score {risk_score:.0f}: the most we would pay is trimmed to {money(acquisition_ceiling)}.")
 
-    # -- STEP 11: Floor/Ceiling guardrails -----------------------------------
-    floor_applied = False
-    ceiling_applied = False
-    guardrail_note = ""
-
-    if historical_team_avg and historical_team_avg > 0:
-        floor_price = _round_price(historical_team_avg * PRICE_FLOOR_RATIO, round_step)
-        ceiling_price = _round_price(historical_team_avg * PRICE_CEILING_RATIO, round_step)
-
-        if opening_offer < floor_price:
-            guardrail_note = (
-                f"Price floor applied: AI calculated KES {opening_offer:,.0f} but "
-                f"historical team average for {brand} {category} is "
-                f"KES {historical_team_avg:,.0f}. Raised to KES {floor_price:,.0f} "
-                f"({PRICE_FLOOR_RATIO:.0%} floor)."
+    # -- STEP 8: who decides -------------------------------------------------
+    auto_limit = cfg.auto_offer_max_kes * scale
+    uncertain_limit = vp.UNCERTAIN_PRICE_REVIEW_KES * scale
+    fault_found = bool(faults) or grade_upper == "D"
+    if not anchor_verified:
+        if retail_price_is_guess:
+            reasons.append(
+                "no verified new price: the figure rests on the wizard's guess for the category"
             )
-            logger.warning(guardrail_note)
-            trace_lines.append(f"GUARDRAIL: {guardrail_note}")
-            opening_offer = floor_price
-            acquisition_ceiling = _round_price(opening_offer * 1.3, round_step)
-            walkaway_limit = _round_price(opening_offer * 0.7, round_step)
-            floor_applied = True
-            guardrails_fired.append("historical_floor")
-        elif opening_offer > ceiling_price:
-            guardrail_note = (
-                f"Price ceiling applied: AI calculated KES {opening_offer:,.0f} but "
-                f"historical team average for {brand} {category} is "
-                f"KES {historical_team_avg:,.0f}. Capped to KES {ceiling_price:,.0f} "
-                f"({PRICE_CEILING_RATIO:.0%} ceiling)."
+            guardrails_fired.append("category_guess_confidence_cap")
+        else:
+            reasons.append("no verified new price for this item")
+        if unavailable_sources:
+            reasons.append(
+                "price source(s) down during this evaluation: " + ", ".join(unavailable_sources)
             )
-            logger.warning(guardrail_note)
-            trace_lines.append(f"GUARDRAIL: {guardrail_note}")
-            opening_offer = ceiling_price
-            acquisition_ceiling = _round_price(opening_offer * 1.3, round_step)
-            walkaway_limit = _round_price(opening_offer * 0.7, round_step)
-            ceiling_applied = True
-            guardrails_fired.append("historical_ceiling")
-
-    # -- STEP 11b: New-price consistency ceiling -----------------------------
-    # The offer must never approach the price of a brand-new unit. Anchor on the
-    # reconciled (market-verified) new price, falling back to the supplied retail
-    # price. If the offer breaches the per-category ceiling it means either the
-    # offer is too high OR the sourced new price is too low — both are wrong, so
-    # we cap the offer AND route to human review (confidence forced below 80).
-    new_price_ceiling_applied = False
-    new_price_anchor = 0.0
-
-    def _f(v) -> float:
-        try:
-            return float(v or 0)
-        except (TypeError, ValueError):
-            return 0.0
-
-    # Anchor on a GENUINE new-price signal. The blended ``reconciled_price`` mixes
-    # resale/acquisition figures and can sit well below the true new price, which
-    # would make this ceiling fire spuriously. Prefer the grounded internet
-    # (Gemini) new-price source when present, then the blend, ignoring the
-    # frontend category-default estimate (used only as a last resort).
-    anchor_verified = False  # True only when the anchor came from real sources
-    if price_verification:
-        internet_new = 0.0
-        for s in (price_verification.get("sources") or []):
-            if s.get("source") == "internet_lookup" and not s.get("discarded"):
-                internet_new = max(internet_new, _f(s.get("price")))
-        new_price_anchor = max(internet_new, _f(price_verification.get("reconciled_price")))
-        # Verified only when a genuine new-price signal exists — the reconciled
-        # value can be a frontend-estimate fallback, which must never arm the
-        # floor (11c) as if it were market-verified.
-        anchor_verified = internet_new > 0 or bool(
-            price_verification.get("new_price_verified")
+    elif agreement == vp.PRICE_CONFLICT:
+        reasons.append(
+            "the two new-price sources are more than 60% apart, which usually means two "
+            "different variants of the item"
         )
-    if new_price_anchor <= 0:
-        new_price_anchor = _f(retail_price)
-
-    if new_price_anchor > 0:
-        max_ratio = _max_tradein_to_new(category)
-        new_price_cap = _round_price(new_price_anchor * max_ratio, round_step)
-        if new_price_cap > 0 and opening_offer > new_price_cap:
-            # Graduated response (Jul 2026): a near-new grade-A item can
-            # structurally overshoot the cap by a few percent (depr 0.90 x
-            # cond 1.0 x calibrated acq 0.81+ > 0.70) — that is the math
-            # working, not an unreliable input, so clip silently. Only a
-            # MEANINGFUL overshoot (>15%) signals a genuinely suspect offer
-            # or new price and forces human review.
-            overshoot = opening_offer / new_price_cap
-            big_breach = overshoot > 1.15
-            guardrail_note = (
-                f"New-price ceiling: offer KES {opening_offer:,.0f} exceeded "
-                f"{max_ratio:.0%} of the new price (KES {new_price_anchor:,.0f}). "
-                f"Capped to KES {new_price_cap:,.0f}"
-                + (
-                    " and flagged for review (either the offer was too high "
-                    "or the sourced new price too low)."
-                    if big_breach else
-                    " (small structural overshoot; inputs consistent)."
-                )
-            )
-            logger.warning(guardrail_note)
-            trace_lines.append(f"GUARDRAIL: {guardrail_note}")
-            opening_offer = new_price_cap
-            acquisition_ceiling = _round_price(opening_offer * 1.3, round_step)
-            walkaway_limit = _round_price(opening_offer * 0.7, round_step)
-            new_price_ceiling_applied = True
-            guardrails_fired.append("new_price_ceiling")
-            if big_breach:
-                # A large breach signals an unreliable input — never ship it
-                # as "verified".
-                confidence_score = min(confidence_score, 75.0)
-
-    # -- STEP 11c: New-price consistency floor --------------------------------
-    # Symmetric counterpart to 11b. Every other guardrail is an UPPER bound, so
-    # an under-sourced base value (e.g. a used/resale listing mistaken for new)
-    # could collapse the offer to a token amount with nothing to catch it.
-    # Re-derive the expected offer straight from the verified new price using
-    # the engine's own factors; if the computed offer is far below that, raise
-    # it to the floor and force human review. Only fires on a VERIFIED anchor —
-    # a frontend category-default guess must never inflate an offer.
-    new_price_floor_applied = False
-    if anchor_verified and new_price_anchor > 0 and opening_offer > 0:
-        depr = depreciation_factor(age_years, category)
-        cond_f = CONDITION_FACTORS.get(grade_upper, 0.70)
-        expected_from_new = max(
-            0.0, new_price_anchor * depr * cond_f - defect_total
-        ) * acq_ratio
-        min_offer = _round_price(
-            expected_from_new * NEW_PRICE_FLOOR_SAFETY, round_step
+        guardrails_fired.append("new_price_conflict")
+    elif agreement == "needs_second_source":
+        reasons.append(
+            "the new price is unusually high for the category and only one source gave it"
         )
-        # Never let the floor push the offer above the 11b ceiling.
-        max_cap = _round_price(
-            new_price_anchor * _max_tradein_to_new(category), round_step
+        guardrails_fired.append("new_price_needs_second_source")
+    elif agreement == vp.PRICE_UNCERTAIN and opening_offer > uncertain_limit:
+        reasons.append(
+            f"the two new-price sources differ by 25 to 60% and the figure is over {money(uncertain_limit)}"
         )
-        if max_cap > 0:
-            min_offer = min(min_offer, max_cap)
-        if min_offer > 0 and opening_offer < min_offer:
-            guardrail_note = (
-                f"New-price floor: offer KES {opening_offer:,.0f} fell far below "
-                f"the expected value derived from the verified new price "
-                f"(KES {new_price_anchor:,.0f} x depreciation {depr:.2f} x "
-                f"condition {cond_f:.2f} - defects, x acquisition {acq_ratio:.2f} "
-                f"= KES {expected_from_new:,.0f}). Raised to KES {min_offer:,.0f} "
-                f"({NEW_PRICE_FLOOR_SAFETY:.0%} safety floor) and flagged for "
-                f"review (the base value was likely under-sourced)."
-            )
-            logger.warning(guardrail_note)
-            trace_lines.append(f"GUARDRAIL: {guardrail_note}")
-            opening_offer = min_offer
-            acquisition_ceiling = _round_price(opening_offer * 1.3, round_step)
-            walkaway_limit = _round_price(opening_offer * 0.7, round_step)
-            new_price_floor_applied = True
-            guardrails_fired.append("new_price_floor")
-            # An under-sourced base is unreliable — route to human review.
-            confidence_score = min(confidence_score, 75.0)
-
-    # -- STEP 11d: Never bid above the seller's own asking price -------------
-    # The engine estimates what an item is worth; the seller states what they
-    # will take. Quoting the higher of the two hands away margin on every deal
-    # where the seller undervalued their item.
-    if seller_asking_price and 0 < seller_asking_price < opening_offer:
-        ask_note = (
-            f"Asking-price cap: seller asked KES {seller_asking_price:,.0f}, "
-            f"below the computed offer of KES {opening_offer:,.0f}. "
-            f"Offer capped at the asking price."
+        guardrails_fired.append("new_price_uncertain")
+    if age > vp.MAX_AUTO_AGE_YEARS:
+        reasons.append(
+            f"the item is {age:.1f} years old: over {vp.MAX_AUTO_AGE_YEARS:.0f} years there is "
+            f"no purchase evidence behind the figure"
         )
-        # A very large gap usually means a mistyped amount or a misunderstood
-        # item rather than a bargain — let a human confirm before closing.
-        if seller_asking_price < opening_offer * 0.6:
-            ask_note += " Gap exceeds 40% — flagged for review."
-            confidence_score = min(confidence_score, 75.0)
-        logger.info(ask_note)
-        trace_lines.append(f"GUARDRAIL: {ask_note}")
-        # Rounding must never push the offer back above what was asked.
-        opening_offer = min(_round_price(seller_asking_price, round_step), seller_asking_price)
-        walkaway_limit = min(walkaway_limit, opening_offer)
-        guardrails_fired.append("asking_cap")
-
-    # -- STEP 11e: Margin backstop -------------------------------------------
-    # Every other guardrail can RAISE the offer (historical floor, new-price
-    # floor, min-offer) and none of them checks the result against what the
-    # item can actually be resold for, so a floor could land the offer at or
-    # above estimated_resale_value — buying at a guaranteed loss. Nothing
-    # downstream would catch it.
-    #
-    # Skipped when the new-price floor fired: that guardrail exists precisely
-    # because estimated_resale_value was under-sourced (a used listing read as
-    # new), so measuring against it would re-collapse the offer to the bad
-    # number. That path already forces human review.
-    # Skipped too when the historical floor fired: that floor now rests on
-    # closed deals for this exact model, which is better evidence of value than
-    # the estimate it would be measured against (it used to raise an offer to
-    # 8,500 only for this step to cut it back to 4,000).
-    if (
-        not new_price_floor_applied
-        and not floor_applied
-        and estimated_resale_value > 0
-        and opening_offer > estimated_resale_value * MAX_OFFER_TO_RESALE
-    ):
-        margin_cap = _round_price(estimated_resale_value * MAX_OFFER_TO_RESALE, round_step)
-        margin_note = (
-            f"Margin backstop: offer KES {opening_offer:,.0f} was "
-            f"{opening_offer / estimated_resale_value:.0%} of the estimated resale "
-            f"value (KES {estimated_resale_value:,.0f}), leaving no resale margin. "
-            f"Capped to KES {margin_cap:,.0f} ({MAX_OFFER_TO_RESALE:.0%}) and flagged "
-            f"for review — a guardrail fired on an unreliable input."
+        guardrails_fired.append("age_over_limit")
+    if fault_found:
+        what = "; ".join(faults[:3]) if faults else "the item is reported as not working"
+        reasons.append(f"a functional fault is reported ({what}): a faulty item is priced by a person")
+        guardrails_fired.append("functional_fault")
+    for extra in person_reasons or []:
+        if extra and extra not in reasons:
+            reasons.append(str(extra))
+    if image_quality_score < POOR_PHOTO_SCORE:
+        reasons.append(
+            f"the photos are too poor to judge the condition (quality {image_quality_score:.0f} of 100)"
         )
-        logger.warning(margin_note)
-        trace_lines.append(f"GUARDRAIL: {margin_note}")
-        opening_offer = margin_cap
-        guardrails_fired.append("margin_backstop")
-        acquisition_ceiling = _round_price(opening_offer * 1.3, round_step)
-        walkaway_limit = _round_price(opening_offer * 0.7, round_step)
-        confidence_score = min(confidence_score, 75.0)
-        # The asking-price cap must still hold after this.
-        if seller_asking_price and 0 < seller_asking_price < opening_offer:
-            opening_offer = min(_round_price(seller_asking_price, round_step), seller_asking_price)
-            walkaway_limit = min(walkaway_limit, opening_offer)
+        guardrails_fired.append("poor_photos")
+    if risk_score > 70:
+        reasons.append(f"high risk score ({risk_score:.0f} of 100)")
+    if priced.asking.get("ask_under_half_value"):
+        reasons.append(
+            "the asking price is under half our value, which can mean a wrong item or a hidden fault"
+        )
+        guardrails_fired.append("ask_under_half_value")
+    if opening_offer > auto_limit:
+        reasons.append(
+            f"the figure is over the {money(auto_limit)} limit for offers made without a person"
+        )
+        guardrails_fired.append("auto_offer_limit")
 
-    trace_lines.append(f"Final offer: KES {opening_offer:,.0f}")
-    trace_lines.append(f"Confidence: {confidence_score:.0f}%")
+    # A faulty item is not worth its working value. Staff see the guide figure
+    # (white goods about half, TVs about a quarter), never the working one.
+    indicative_offer = opening_offer
+    if fault_found and opening_offer > 0:
+        guide = vp.fault_guide_share(category)
+        indicative_offer = max(
+            vp.round_offer(opening_offer * guide, policy_step), vp.minimum_offer(policy_step, scale),
+        )
+        if asking:
+            indicative_offer = min(indicative_offer, asking)
+        t.append(
+            f"Fault guide: a faulty {b.category.replace('_', ' ')} is worth about {guide:.0%} of its "
+            f"working value, so the indication is {money(indicative_offer)} (working value "
+            f"{money(opening_offer)})."
+        )
+        opening_offer = indicative_offer
+        acquisition_ceiling = indicative_offer
+
+    instant = not reasons
+    if instant:
+        confidence_score = max(evidence_score, AUTO_OFFER_CONFIDENCE)
+        if agreement == vp.PRICE_UNCERTAIN:
+            confidence_score = AUTO_OFFER_CONFIDENCE
+    else:
+        confidence_score = min(evidence_score, REVIEW_CONFIDENCE_CAP)
+        if not anchor_verified and retail_price_is_guess:
+            confidence_score = min(confidence_score, GUESS_CONFIDENCE_CAP)
+
+    t.append("")
+    if instant:
+        t.append(
+            f"WHO DECIDES: the engine. The new price is verified, the item is "
+            f"{vp.MAX_AUTO_AGE_YEARS:.0f} years old or younger, no fault is reported, and the offer is "
+            f"at or under the {money(auto_limit)} limit."
+        )
+    else:
+        t.append("WHO DECIDES: a person. The figure above is an indication for staff, not an offer.")
+        for r in reasons:
+            t.append(f"  - {r}")
+    t.append(f"Confidence: {confidence_score:.0f}%")
     if unavailable_sources:
-        trace_lines.append(
+        t.append(
             "SOURCE OUTAGE: " + ", ".join(unavailable_sources) + " unavailable during "
             "this evaluation (infrastructure failure, not missing data); confidence "
             + ("was scaled to the sources that could answer."
@@ -1038,104 +1061,114 @@ def compute_valuation(
                else "reflects fewer sources than usual.")
         )
 
-    # -- STEP 12: Confidence-based routing -----------------------------------
-    needs_review_image = image_quality_score < 30
+    pricing_justification = "\n".join(t)
 
-    if confidence_score < 80:
-        trace_lines.append(
-            f"AUTO-ROUTED TO HUMAN: confidence {confidence_score:.0f}% below 80% threshold."
-        )
-
-    # An offer priced from the wizard's category guess (no verified new price,
-    # no row for this item in GreenBay's own sheets) is not one to show a
-    # customer as final: the guess is 19 to 50% below real mid-range prices.
-    if retail_price_is_guess and base_value_source == "external_research" and not anchor_verified:
-        if confidence_score >= 80:
-            trace_lines.append(
-                "AUTO-ROUTED TO HUMAN: no verified new price and no GreenBay "
-                "reference for this item, so the figure rests on a category guess."
-            )
-        confidence_score = min(confidence_score, 60.0)
-        guardrails_fired.append("category_guess_confidence_cap")
-
-    pricing_justification = "\n".join(trace_lines)
-
-    # -- STEP 13: Decision logic ---------------------------------------------
-    if confidence_score < 80 or needs_review_risk:
+    # -- STEP 9: decision ----------------------------------------------------
+    value_ceiling = vp.acquisition_ceiling(priced.value, None, preset)
+    if priced.new_price_cap > 0:
+        value_ceiling = min(value_ceiling, priced.new_price_cap)
+    if not instant:
         decision = "review"
-        decision_reason = _build_review_reason(
-            confidence_score, risk_score, needs_review_image,
-            unavailable_sources=unavailable_sources,
-        )
-    elif seller_asking_price is None:
-        decision = "negotiate"
         decision_reason = (
-            f"No seller asking price provided. Opening offer at "
-            f"KES {opening_offer:,.0f}."
+            "Flagged for manual review: " + "; ".join(reasons)
+            + f". Indicative figure for staff: {money(opening_offer)}."
         )
-    elif seller_asking_price <= opening_offer:
+    elif not asking:
+        decision = "negotiate"
+        decision_reason = f"No seller asking price provided. Opening offer at {money(opening_offer)}."
+    elif asking <= opening_offer:
         decision = "accept"
         decision_reason = (
-            f"Seller asking KES {seller_asking_price:,.0f} is at or below "
-            f"opening offer of KES {opening_offer:,.0f}."
+            f"Seller asking {money(asking)} is at or below our value of {money(priced.value)}, "
+            f"so it is paid in full."
         )
-    elif seller_asking_price <= acquisition_ceiling:
+    elif asking <= value_ceiling:
         decision = "negotiate"
         decision_reason = (
-            f"Seller asking KES {seller_asking_price:,.0f} is between opening "
-            f"offer (KES {opening_offer:,.0f}) and ceiling (KES {acquisition_ceiling:,.0f}). "
-            f"Opening negotiation at KES {opening_offer:,.0f}."
+            f"Seller asking {money(asking)} is between the opening offer ({money(opening_offer)}) "
+            f"and the most we would pay ({money(value_ceiling)}). Opening negotiation at "
+            f"{money(opening_offer)}."
         )
-    elif seller_asking_price > acquisition_ceiling * 1.5:
+    elif asking > value_ceiling * 1.5:
         decision = "decline"
         decision_reason = (
-            f"Seller asking KES {seller_asking_price:,.0f} exceeds 150% of "
-            f"ceiling (KES {acquisition_ceiling:,.0f}). Deal not viable."
+            f"Seller asking {money(asking)} is more than 150% of the most we would pay "
+            f"({money(value_ceiling)}). Our offer is {money(opening_offer)}."
         )
     else:
         decision = "negotiate"
         decision_reason = (
-            f"Seller asking KES {seller_asking_price:,.0f} exceeds ceiling of "
-            f"KES {acquisition_ceiling:,.0f}. Opening negotiation at "
-            f"KES {opening_offer:,.0f}."
+            f"Seller asking {money(asking)} is above the most we would pay ({money(value_ceiling)}). "
+            f"Opening negotiation at {money(opening_offer)}."
         )
 
     # The trace and reasons are written with the Kenyan label throughout; a
     # local-currency evaluation must not tell anyone its UGX/NGN figures are KES.
-    if currency and currency != "KES":
-        pricing_justification = pricing_justification.replace("KES ", f"{currency} ")
-        decision_reason = decision_reason.replace("KES ", f"{currency} ")
-        guardrail_note = guardrail_note.replace("KES ", f"{currency} ")
+    if cur != "KES":
+        pricing_justification = pricing_justification.replace("KES ", f"{cur} ")
+        decision_reason = decision_reason.replace("KES ", f"{cur} ")
+        guardrail_note = guardrail_note.replace("KES ", f"{cur} ")
+        reasons = [r.replace("KES ", f"{cur} ") for r in reasons]
 
     return ValuationResult(
         estimated_resale_value=estimated_resale_value,
         acquisition_ceiling=acquisition_ceiling,
         opening_offer=opening_offer,
-        walkaway_limit=walkaway_limit,
+        # No walkaway figure below the offer: the offer is the offer.
+        walkaway_limit=opening_offer,
         confidence_score=confidence_score,
         decision=decision,
         decision_reason=decision_reason,
         base_value=round(base_value, 2),
         base_value_source=base_value_source,
-        brand_adjusted_value=round(brand_adjusted_value, 2),
-        condition_adjusted_value=round(condition_adjusted_value, 2),
-        defect_deduction_total=round(defect_total, 2),
+        # Every brand multiplier is 1.00, so this equals the base value.
+        brand_adjusted_value=round(base_value, 2),
+        condition_adjusted_value=round(priced.value_evidence, 2),
+        defect_deduction_total=round(priced.deduction_amount, 2),
         defect_details=defect_details,
-        image_quality_penalty_applied=image_quality_penalty_applied,
+        image_quality_penalty_applied=False,
         risk_adjustment_applied=risk_adjustment_applied,
         condition_grade=grade_upper,
         risk_score=risk_score,
         price_verification=price_verification or {},
         pricing_justification=pricing_justification,
-        floor_applied=floor_applied,
-        ceiling_applied=ceiling_applied,
+        floor_applied=False,
+        ceiling_applied=False,
         guardrail_note=guardrail_note,
         new_price_ceiling_applied=new_price_ceiling_applied,
-        new_price_floor_applied=new_price_floor_applied,
-        acquisition_ratio=acq_ratio,
-        new_price_anchor=round(new_price_anchor, 2),
+        new_price_floor_applied=False,
+        acquisition_ratio=vp.LIST_PRICE_SHARE,
+        new_price_anchor=round(new_price, 2),
         new_price_anchor_verified=anchor_verified,
         guardrails_fired=guardrails_fired,
+        value_target=round(priced.value_formula, 2),
+        policy_value=round(priced.value, 2),
+        indicative_offer=indicative_offer,
+        instant_offer=instant,
+        review_reasons=reasons,
+        pricing_preset=preset,
+        pricing_tv_preset=cfg.tv_preset or "",
+        asking_price_mode=cfg.asking_price_mode,
+        offer_cap_only=priced.offer_cap_only,
+        offer_asking_blend=priced.offer_blend,
+        auto_offer_limit=round(auto_limit, 2),
+        evidence_score=evidence_score,
+        new_price_agreement=agreement,
+        functional_faults=faults,
+        policy_breakdown={
+            "category": b.category, "S": b.S, "k": b.k, "k_old": b.k_old, "e": b.e,
+            "reference_price": round(b.reference_price, 2), "age_years": b.age_years,
+            "age_factor": round(b.age_factor, 4), "level_factor": round(b.level_factor, 4),
+            "condition": b.condition, "share_of_new": round(b.share, 4),
+            "grade_cap_applied": b.grade_cap_applied,
+            "value_formula": round(priced.value_formula, 2),
+            "value_after_evidence": round(priced.value_evidence, 2),
+            "matrix": {k: (round(v, 2) if isinstance(v, float) else v) for k, v in priced.matrix.items()},
+            "missing_parts": missing_parts, "deduction_share": priced.deduction_share,
+            "new_price_cap": round(priced.new_price_cap, 2),
+            "list_price_known": round(list_price_known, 2) if list_price_known > 0 else None,
+            "same_model_closed_deal_avg": round(float(historical_team_avg), 2) if has_historical else None,
+        },
     )
 
 
@@ -1148,9 +1181,11 @@ def _build_review_reason(
     image_review: bool,
     unavailable_sources: list[str] | None = None,
 ) -> str:
+    """Kept for callers outside the engine; the engine builds its own reason
+    from the policy's list of reasons."""
     parts: list[str] = []
     if confidence < 80:
-        parts.append(f"AUTO-ROUTED TO HUMAN: confidence {confidence:.0f}% below 80% threshold")
+        parts.append(f"confidence {confidence:.0f}% is below the 80% needed to show an offer")
         if unavailable_sources:
             parts.append(
                 "price source(s) down during this evaluation: " + ", ".join(unavailable_sources)
@@ -1158,5 +1193,5 @@ def _build_review_reason(
     if risk > 70:
         parts.append(f"High risk score ({risk:.0f}/100)")
     if image_review:
-        parts.append("Image quality below threshold — manual review required")
+        parts.append("Image quality below threshold, manual review required")
     return "Flagged for manual review: " + "; ".join(parts) + "."

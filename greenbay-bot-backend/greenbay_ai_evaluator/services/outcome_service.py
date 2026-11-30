@@ -40,10 +40,11 @@ from loguru import logger
 from sqlalchemy.orm import Session
 
 from greenbay_ai_evaluator.config import get_currency_config, normalise_country
+from greenbay_ai_evaluator.engine import pricing_settings
+from greenbay_ai_evaluator.engine import value_policy as vp
 from greenbay_ai_evaluator.engine.offer_engine import (
     ENGINE_VERSION,
     _max_tradein_to_new,
-    _round_price,
 )
 from greenbay_ai_evaluator.models.evaluator_models import ValuationSession
 from greenbay_ai_evaluator.models.outcome_models import EvaluationOutcome, OfferEvent
@@ -52,11 +53,25 @@ from greenbay_ai_evaluator.services.stage_timer import StageTimer  # noqa: F401 
 # ---------------------------------------------------------------------------
 # Versions
 # ---------------------------------------------------------------------------
-# The pricing policy in force. There is one today (the rules in
-# engine/offer_engine.py), shown to everyone, so the arm is "live" and the
-# propensity 1.0. When an offer is ever randomised, log the real probability
-# of the arm shown so the data can evaluate other policies later.
-POLICY_VERSION = "rules-v6.5"
+# The pricing policy in force. There is one today (engine/value_policy.py at
+# the preset and asking-price mode set in the environment), shown to everyone,
+# so the arm is "live" and the propensity 1.0. When an offer is ever
+# randomised, log the real probability of the arm shown so the data can
+# evaluate other policies later.
+POLICY_VERSION = "value-v1"
+
+
+def policy_label(result: Any = None) -> str:
+    """The policy an evaluation was priced under, for example
+    ``value-v1/recommended/cap_only`` (at most 40 characters). Taken from the
+    engine's own result when it says, else from the settings in force."""
+    preset = str(getattr(result, "pricing_preset", "") or "")
+    mode = str(getattr(result, "asking_price_mode", "") or "")
+    if preset and mode:
+        tv = str(getattr(result, "pricing_tv_preset", "") or "")
+        return pricing_settings.PricingSettings(
+            preset=preset, tv_preset=tv, asking_price_mode=mode).label()
+    return pricing_settings.current().label()
 _GIT_SHA_ENV = ("GIT_SHA", "GIT_COMMIT", "COMMIT_SHA", "SOURCE_COMMIT")
 
 
@@ -74,17 +89,35 @@ def engine_version() -> str:
 # ---------------------------------------------------------------------------
 # SHADOW asking-aware offer
 # ---------------------------------------------------------------------------
-# These three numbers come from a backtest on tracker rows from BEFORE
-# 29 Sep 2026 (the last period with team prices to test against): blending the
-# engine's offer 25/75 with 75% of the customer's asking price roughly halved
-# the median error against the price the team agreed (roadmap 4.1 and 7.3).
-# They are being MEASURED IN SHADOW before any use: the figure is stored
-# beside every evaluation and compared with team and purchase prices in the
-# summary route. It is never shown to a customer and never changes a decision.
-# Do not wire it into an offer without the owner's sign-off.
-SHADOW_ENGINE_WEIGHT = 0.25   # weight on the engine's own offer
-SHADOW_ASKING_WEIGHT = 0.75   # weight on the asking-price anchor
-SHADOW_ASK_RATIO = 0.75       # the anchor: this share of what the customer asked
+# The owner's decision of 30 Nov 2026: the asking price is used in SHADOW
+# first. Live offers use it only as a cap (never above the ask; an ask at or
+# below our value is paid in full). The research's FULL asking-price rule is
+# computed here on every evaluation and only stored:
+#
+#     shadow = min( max(blend, min(value, ask)), 1.20 x value, ask )
+#     blend  = value^0.4 x (0.77 x ask)^0.6
+#
+# "value" is the engine's own value for the item (new price x share x age x
+# price level x condition, after any matrix evidence and deductions). 0.77 is
+# what staff pay as a share of the asking price (63 purchases, 90% interval 73
+# to 80%), and a high ask may lift the offer by at most 20%. On 164 records the
+# rule cut the median error against staff prices from 18% to 12%.
+#
+# It replaces the first shadow formula (0.25 x engine offer + 0.75 x 0.75 x
+# ask, from a backtest on tracker rows before 29 Sep 2026), which blended a
+# figure that was itself wrong.
+#
+# The figure is stored beside every evaluation and compared with team and
+# purchase prices in the summary route. It is never shown to a customer and
+# never changes a decision. Turning it on is one setting, ASKING_PRICE_MODE=blend
+# (engine/pricing_settings.py), and needs the owner's sign-off. When that mode
+# is live the stored figure equals the engine's offer and ``cap_only_offer`` in
+# the snapshot keeps the other side of the comparison.
+_SHADOW_PRESET = vp.PRESETS[vp.DEFAULT_PRESET]
+SHADOW_VALUE_WEIGHT = round(1.0 - _SHADOW_PRESET["ask_weight"], 2)   # 0.40 on our own value
+SHADOW_ASKING_WEIGHT = _SHADOW_PRESET["ask_weight"]                  # 0.60 on the asking-price anchor
+SHADOW_ASK_RATIO = _SHADOW_PRESET["ask_share"]                       # the anchor: 0.77 of what was asked
+SHADOW_CEILING = _SHADOW_PRESET["ceiling"]                           # never above 1.20 x our value
 
 
 def shadow_offer(
@@ -94,52 +127,63 @@ def shadow_offer(
     new_price: float | None,
     category: str | None,
     round_step: int = 500,
+    value: float | None = None,
+    currency: str | None = "KES",
+    preset: str | None = None,
+    live_mode: str | None = None,
+    kes_scale: float = 1.0,
 ) -> dict[str, Any]:
     """The asking-aware offer, for the record only.
 
-        shadow = 0.25 x engine_offer + 0.75 x (0.75 x asking_price)
+    *value* is the engine's value for the item (``ValuationResult.policy_value``).
+    Without one (an evaluation made before the value policy) the engine's
+    offer stands in for it. With no asking price the figure is the engine
+    offer, unchanged.
 
-    then capped by the engine's own new-price ceiling for the category
-    (``_max_tradein_to_new``), never above the asking price, never below
-    zero, rounded to the market's rounding step. With no asking price it is
-    the engine offer, unchanged.
+    Never above the asking price, never above the new-price ceiling for the
+    category, rounded as the engine rounds (KES: 500 from 5,000 upward and 100
+    below, halves up; another market: its own step).
 
     Pure: no I/O, and nothing here can reach the customer's offer.
     """
     engine = max(0.0, _num(engine_offer) or 0.0)
     asking = _num(asking_price)
     step = int(round_step) if round_step and round_step > 0 else 500
-    weights = {"engine": SHADOW_ENGINE_WEIGHT, "asking": SHADOW_ASKING_WEIGHT, "ask_ratio": SHADOW_ASK_RATIO}
+    pre = vp.preset_name(preset)
+    p = vp.PRESETS[pre]
+    weights = {"value": round(1.0 - p["ask_weight"], 2), "asking": p["ask_weight"],
+               "ask_ratio": p["ask_share"], "ceiling": p["ceiling"]}
+    base = max(0.0, _num(value) or 0.0) or engine
+    common = {"value": base or None, "preset": pre, "live_mode": live_mode, "weights": weights}
     if not asking or asking <= 0:
         return {"offer": engine, "basis": "engine_offer", "asking_price": None, "blend": None,
-                "new_price_cap": None, "capped_by": [], "weights": weights,
+                "new_price_cap": None, "capped_by": [], "cap_only_offer": engine, **common,
                 "note": "No asking price, so the shadow offer is the engine offer."}
+    if base <= 0:
+        return {"offer": 0.0, "basis": "asking_blend", "asking_price": asking, "blend": None,
+                "new_price_cap": None, "capped_by": [], "cap_only_offer": 0.0, **common,
+                "note": "Shadow only. No value to blend with."}
 
-    blend = SHADOW_ENGINE_WEIGHT * engine + SHADOW_ASKING_WEIGHT * (SHADOW_ASK_RATIO * asking)
-    value = max(0.0, blend)
-    capped_by: list[str] = []
-
-    cap = None
+    policy_step = None if (currency or "KES") == "KES" and step == 500 else float(step)
     anchor = _num(new_price)
-    if anchor and anchor > 0:
-        # Same figure the engine's step 11b uses: share of new, rounded.
-        cap = _round_price(anchor * _max_tradein_to_new(category or ""), step)
-        if cap > 0 and value > cap:
-            value = cap
-            capped_by.append("new_price_ceiling")
-    if value > asking:
-        value = asking
+    cap = float(anchor * _max_tradein_to_new(category or "")) if anchor and anchor > 0 else 0.0
+    blended = vp.apply_asking_price(base, asking, preset=pre, mode="blend")
+    capped = vp.apply_asking_price(base, asking, preset=pre, mode="cap_only")
+    offer, hit_cap = vp.finish_offer(blended["offer"], asking=asking, cap=cap,
+                                     round_step=policy_step, kes_scale=kes_scale)
+    cap_only, _ = vp.finish_offer(capped["offer"], asking=asking, cap=cap,
+                                  round_step=policy_step, kes_scale=kes_scale)
+    capped_by: list[str] = []
+    if hit_cap:
+        capped_by.append("new_price_ceiling")
+    if blended["offer"] >= asking - 1e-9 or offer >= asking:
         capped_by.append("asking_price")
-
-    offer = _round_price(value, step)
-    if offer > asking:
-        # Rounding must never lift the figure above what was asked: step down,
-        # or keep the asking price itself when it is smaller than one step.
-        offer = math.floor(asking / step) * step or asking
-        if "asking_price" not in capped_by:
-            capped_by.append("asking_price")
+    elif blended["offer"] >= p["ceiling"] * base - 1e-9:
+        capped_by.append("value_ceiling")
     return {"offer": float(max(0.0, offer)), "basis": "asking_blend", "asking_price": asking,
-            "blend": round(blend, 2), "new_price_cap": cap, "capped_by": capped_by, "weights": weights,
+            "blend": round(blended["blend"], 2) if blended.get("blend") else None,
+            "new_price_cap": round(cap, 2) if cap > 0 else None, "capped_by": capped_by,
+            "cap_only_offer": float(max(0.0, cap_only)), **common,
             "note": "Shadow only. Not shown to the customer and not used to decide."}
 
 
@@ -302,25 +346,21 @@ def find_session(db: Session, session_id: str) -> ValuationSession | None:
 # The offer-time snapshot
 # ---------------------------------------------------------------------------
 def acquisition_ratio_source(category: str | None) -> dict[str, Any]:
-    """Where the engine's acquisition ratio for *category* comes from right
-    now: learned from team prices (calibrated), the static table, or the
-    default. Mirrors reference_data_service.get_category_acquisition_ratio."""
+    """Where the engine's acquisition ratio comes from: since the Nov 2026
+    value policy it is one approved constant, 0.72 of the expected list price,
+    for every category. The ratio the dashboard calibrator would have learned
+    is recorded beside it for comparison; it no longer touches an offer."""
     from greenbay_ai_evaluator.services import reference_data_service as rds
 
+    out: dict[str, Any] = {"source": "policy_constant", "value": vp.LIST_PRICE_SHARE}
     cat_c = rds._collapse(category or "")
-    if not cat_c:
-        return {"source": "default", "value": rds.DEFAULT_ACQUISITION_RATIO}
-    for key, info in rds.get_calibrated_ratios().items():
-        key_c = rds._collapse(key)
-        if key_c in cat_c or cat_c in key_c:
-            return {"source": "calibrated", "value": info.get("ratio"), "key": key, "n": info.get("n"),
-                    "raw_median": info.get("raw_median"), "static_prior": info.get("static_prior"),
-                    "at_clamp": info.get("at_clamp")}
-    for key, ratio in rds.ACQUISITION_RATIOS.items():
-        key_c = rds._collapse(key)
-        if key_c in cat_c or cat_c in key_c:
-            return {"source": "static", "value": ratio, "key": key}
-    return {"source": "default", "value": rds.DEFAULT_ACQUISITION_RATIO}
+    if cat_c:
+        for key, info in rds.get_calibrated_ratios().items():
+            key_c = rds._collapse(key)
+            if key_c in cat_c or cat_c in key_c:
+                out["calibrated_not_used"] = {"value": info.get("ratio"), "key": key, "n": info.get("n")}
+                break
+    return out
 
 
 def _portal(vs: ValuationSession, ev: dict[str, Any]) -> str:
@@ -393,7 +433,7 @@ def build_snapshot(vs: ValuationSession, result: Any, evidence: dict[str, Any] |
     snapshot = {
         "schema": 1,
         "engine_version": engine_version(),
-        "policy_version": POLICY_VERSION,
+        "policy_version": policy_label(result),
         "item": {
             # Brand and model as resolved: typed by the seller, else read off
             # the photos or by product recognition.
@@ -442,6 +482,26 @@ def build_snapshot(vs: ValuationSession, result: Any, evidence: dict[str, Any] |
                               "used": _num(getattr(result, "acquisition_ratio", None))},
         "guardrails_fired": list(getattr(result, "guardrails_fired", None) or []),
         "guardrail_note": getattr(result, "guardrail_note", "") or "",
+        # The value policy's working: the preset and asking-price mode in force,
+        # the value target and every factor behind it, the two asking-price
+        # figures, and why a person was asked to decide.
+        "policy": {
+            "preset": getattr(result, "pricing_preset", None),
+            "tv_preset": getattr(result, "pricing_tv_preset", None),
+            "asking_price_mode": getattr(result, "asking_price_mode", None),
+            "value_target": getattr(result, "value_target", None),
+            "value": getattr(result, "policy_value", None),
+            "offer_cap_only": getattr(result, "offer_cap_only", None),
+            "offer_asking_blend": getattr(result, "offer_asking_blend", None),
+            "indicative_offer": getattr(result, "indicative_offer", None),
+            "instant_offer": getattr(result, "instant_offer", None),
+            "review_reasons": list(getattr(result, "review_reasons", None) or []),
+            "auto_offer_limit": getattr(result, "auto_offer_limit", None),
+            "evidence_score": getattr(result, "evidence_score", None),
+            "new_price_agreement": getattr(result, "new_price_agreement", None),
+            "functional_faults": list(getattr(result, "functional_faults", None) or []),
+            "breakdown": getattr(result, "policy_breakdown", None) or {},
+        },
         "route_overrides": overrides,
         "engine": {
             "estimated_resale_value": getattr(result, "estimated_resale_value", None),
@@ -509,7 +569,7 @@ def open_outcome(
     result: Any,
     *,
     evidence: dict[str, Any] | None = None,
-    policy_version: str = POLICY_VERSION,
+    policy_version: str | None = None,
     policy_arm: str = "live",
     propensity: float = 1.0,
 ) -> EvaluationOutcome | None:
@@ -528,7 +588,14 @@ def open_outcome(
             new_price=getattr(result, "new_price_anchor", None) or getattr(vs, "retail_price", None),
             category=getattr(vs, "category", None),
             round_step=int(round_step),
+            value=getattr(result, "policy_value", None),
+            currency=getattr(vs, "currency_code", None) or "KES",
+            preset=getattr(result, "pricing_preset", None),
+            live_mode=getattr(result, "asking_price_mode", None),
+            kes_scale=float(ev.get("local_per_kes") or 1.0),
         )
+        if policy_version is None:
+            policy_version = policy_label(result)
         shown = offer_shown_for(vs, result)
         version = engine_version()
         session_key = str(getattr(ev.get("req"), "session_key", None) or vs.id)[:36]
@@ -1206,8 +1273,9 @@ def summary(db: Session, *, days: int = 90, country: str = "KE") -> dict[str, An
         "currency": str(get_currency_config(code)["code"]),
         "days": days,
         "generated_at": _iso(_now()),
-        "shadow": {"engine_weight": SHADOW_ENGINE_WEIGHT, "asking_weight": SHADOW_ASKING_WEIGHT,
-                   "ask_ratio": SHADOW_ASK_RATIO,
+        "shadow": {"value_weight": SHADOW_VALUE_WEIGHT, "asking_weight": SHADOW_ASKING_WEIGHT,
+                   "ask_ratio": SHADOW_ASK_RATIO, "ceiling": SHADOW_CEILING,
+                   "live_asking_price_mode": pricing_settings.current().asking_price_mode,
                    "note": "The shadow offer is measured only. It is never shown to a customer."},
         "overall": _block(rows),
         "by_category": [{"category": c, **_block(rs)}

@@ -65,6 +65,7 @@ from greenbay_ai_evaluator.engine.offer_engine import (
     compute_valuation,
     reconcile_retail_price,
 )
+from greenbay_ai_evaluator.engine.value_policy import reconcile_grade
 from greenbay_ai_evaluator.services.reference_data_service import (
     lookup_matrix,
     lookup_sales_stock,
@@ -2391,11 +2392,15 @@ def _enrich_justification(
     else:
         lines.append("Size: UNKNOWN — could not be provided or inferred (lowers confidence)")
 
-    # Reference data that drove the base value
+    # Reference data. Since the Nov 2026 value policy none of it is the base of
+    # the price: the value comes from the new price, and a matrix row for the
+    # same model is weak evidence the trace above accounts for.
     if reference_source:
-        lines.append(f"Base value reference: {reference_source}")
+        lines.append(
+            f"GreenBay reference data: {reference_source} (evidence only; the value comes from the new price)"
+        )
     else:
-        lines.append("Base value reference: external research / reconciled retail (no GreenBay match)")
+        lines.append("GreenBay reference data: no row for this item; the value comes from the new price")
 
     # New-price verification + Gemini sources
     pv = price_verification or {}
@@ -2703,52 +2708,44 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         defects_dicts = [d.model_dump() for d in req.defects]
 
         # 5c. Merge vision results into scoring if available
+        # Reasons found here for which a person must look at the evaluation;
+        # the engine adds them to its own.
+        person_reasons: list[str] = []
         if vision_result:
             # Use vision condition score if higher confidence
             vision_cond = vision_result.get("condition_score")
             if vision_cond is not None:
                 # Blend: 60% vision, 40% seller-reported
                 req.condition_score = vision_cond * 0.6 + req.condition_score * 0.4
-            # Add vision-detected defects to the list
+            # Keep what the vision model saw with the evaluation, marked as its
+            # own. These are free-text observations: the engine never turns one
+            # into a deduction (97% of evaluations since 29 Sep carried one, a
+            # counting artefact on top of the grade). One that describes a
+            # functional fault sends the evaluation to a person.
             for defect in vision_result.get("defects", []):
-                defects_dicts.append(defect)
+                if isinstance(defect, dict):
+                    defects_dicts.append({**defect, "source": "vision"})
             # Use vision photo quality if available
             viq = vision_result.get("photo_quality_score")
             if viq is not None:
                 iq_result.score = viq
 
-            # v6.1 FIX (issue #11): the vision grade was previously discarded,
-            # so condition was driven entirely by the seller's wizard choice
-            # (skewed to "A"). Reconcile: when vision is confident and grades
-            # the item WORSE than the seller claimed, trust the photos.
-            _grade_rank = {"A": 0, "B": 1, "C": 2, "D": 3}
+            # The seller's grade stands unless the photos are TWO grades worse.
+            # "The worse of the seller and the photos" always lowered, and
+            # "visible wear turns A into B" lowered again. Two grades apart is a
+            # real disagreement: the photo grade prices the indication and a
+            # person decides.
             vision_grade = str(vision_result.get("condition_grade") or "").upper().strip()
-            vision_defects = vision_result.get("defects", [])
-            has_visible_wear = any(
-                str(d.get("severity", "")).lower() in ("medium", "high")
-                for d in vision_defects
-            )
-            if vision_grade in _grade_rank:
-                # Take the worse of seller-reported vs vision-reported grade.
-                if _grade_rank[vision_grade] > _grade_rank.get(grade, 1):
-                    logger.info(
-                        f"Condition grade adjusted by vision: seller={grade} -> "
-                        f"vision={vision_grade} (visible wear={has_visible_wear})"
-                    )
-                    grade = vision_grade
-                elif has_visible_wear and grade == "A":
-                    # Vision saw real wear but still said A — downgrade to B as a floor.
-                    logger.info("Condition downgraded A->B: vision detected visible wear")
-                    grade = "B"
+            _seller_grade = grade
+            grade, _grade_needs_person, _grade_why = reconcile_grade(grade, vision_grade)
+            if _grade_needs_person:
+                person_reasons.append(_grade_why)
+                logger.info(f"Condition grade: seller={_seller_grade}, photos={vision_grade}: {_grade_why}")
 
-        # 5d. Age-based condition grade cap (hard rule)
-        # Products cannot be Grade A if old, regardless of what vision says
-        if req.age_years >= 10 and grade in ("A", "B"):
-            grade = "C"
-            logger.info(f"Condition capped to C: product is {req.age_years:.0f} years old")
-        elif req.age_years >= 5 and grade == "A":
-            grade = "B"
-            logger.info(f"Condition capped to B: product is {req.age_years:.0f} years old")
+        # 5d. The grade is condition only. There is no cap on the grade by age
+        # any more: age is charged once, by the value policy's curve. (A clean
+        # five-year-old fridge was paid as grade B and a ten-year-old as C on
+        # top of the curve.)
 
         # 6a. Quality rejection pre-screening
         HARD_REJECT_KEYWORDS = {
@@ -2770,6 +2767,9 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             is_hard_reject = True
 
         is_review_flag = req.age_years > 5 or grade_lower in ("partially working",)
+        if grade_lower in ("partially working",):
+            # A working fault: the engine prices nothing with a fault on its own.
+            person_reasons.append("the seller says the item is only partially working")
 
         timer.lap("size_quality_risk")  # OUTCOME LEDGER timing
 
@@ -2961,6 +2961,11 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 }
             if unavailable_sources:
                 price_verification["unavailable_sources"] = list(unavailable_sources)
+            # How the new-price sources agreed (a token: agree, single_source,
+            # uncertain, conflict ...). The engine sends a conflict to a person.
+            _agreement = str(getattr(internet_result, "agreement", "") or "")
+            if _agreement:
+                price_verification["new_price_agreement"] = _agreement
             if mkt_result:
                 price_verification["marketplace_data"] = {
                     "avg_price": mkt_result.avg_price,
@@ -3058,16 +3063,25 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         except Exception as te:
             logger.warning(f"EVAL_PRICE_TRACE diagnostic failed: {te}")
 
-        # 6b. Compute historical team average for floor/ceiling guardrails
+        # 6b. Same-model closed deals. Evidence for staff only: the engine names
+        # the figure in its trace and no longer floors or caps the offer with
+        # it. The brand-level expert average is not passed: a brand is not an
+        # item (one 208-litre fridge once capped every Samsung at 27,000).
         historical_team_avg_for_guardrails: float | None = None
         if historical_avg and historical_avg > 0:
             historical_team_avg_for_guardrails = historical_avg
-        elif expert_avg and expert_avg > 0:
-            historical_team_avg_for_guardrails = expert_avg
 
-        # 6b-v6. Reference data resolution (priority order from WS3)
+        # 6b-v7. Reference data. None of it is a base value any more:
+        #   pricing matrix, same model   a past BUY price: weak evidence, blended
+        #                                at a quarter weight by the engine
+        #   pricing matrix, brand + size confidence only
+        #   stock sheet, same model      its list price, used for an alert only
+        #                                (the sheet is a frozen copy of 23 May 2026)
+        #   stock sheet, brand + size    confidence only
         reference_resale_value: float | None = None
         reference_source = ""
+        reference_match_type = ""
+        stock_list_price: float | None = None
         v6_has_matrix_match = False
         v6_has_sales_stock_match = False
         v6_matrix_new_price: float | None = None
@@ -3090,21 +3104,17 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 and _exact_median
                 and float(_exact_median) > 0
             ):
-                reference_resale_value = float(_exact_median)
-                reference_source = "sales_stock_exact"
+                stock_list_price = float(_exact_median)
                 v6_has_sales_stock_match = True
                 logger.info(
-                    f"v6 ref: sales stock exact match — "
-                    f"median resale KES {reference_resale_value:,.0f} "
-                    f"({sales_result['count']} records)"
+                    f"v7 ref: stock sheet has this model, list price KES "
+                    f"{stock_list_price:,.0f} ({sales_result['count']} records): "
+                    f"corroboration and list-price alert only"
                 )
 
-            # Priority 2: Pricing matrix match
-            # The matrix is consulted even when sales stock already supplied the
-            # resale value: corroboration by both sources is what unlocks the
-            # 97% confidence tier, and gating the lookup on a missing resale
-            # value made that tier unreachable and capped every evaluation at
-            # 85. Sales stock still wins the resale value itself.
+            # Pricing matrix match. A row is a past buy price for one model at
+            # one age band and grade. It is passed to the engine with how it
+            # matched; the engine decides what little weight it gets.
             matrix_result = lookup_matrix(
                 brand=req.brand, model=req.model, category=req.category,
                 size_value=size_value, size_unit=size_unit, age_years=req.age_years,
@@ -3124,45 +3134,29 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 rec_max = matrix_result.get("recommended_max") or 0
                 if rec_min > 0 and rec_max > 0:
                     v6_has_matrix_match = True
-                    if not reference_resale_value:
-                        reference_resale_value = (rec_min + rec_max) / 2
-                        reference_source = "matrix"
+                    reference_resale_value = (rec_min + rec_max) / 2
+                    reference_source = "matrix"
+                    reference_match_type = str(matrix_result.get("match_type") or "")
                 elif matrix_result.get("new_price") and matrix_result["new_price"] > 0:
+                    # A row with only a NEW price is not a buy price: it counts
+                    # as a match for confidence and feeds New Price (Estimate).
                     v6_has_matrix_match = True
-                    if not reference_resale_value:
-                        reference_resale_value = matrix_result["new_price"]
-                        reference_source = "matrix"
                 if v6_has_matrix_match:
                     logger.info(
-                        f"v6 ref: matrix match (source={reference_source or 'corroboration'}) "
-                        f"— KES {reference_resale_value or 0:,.0f}"
+                        f"v7 ref: matrix match ({reference_match_type or 'new price only'}), "
+                        f"buy price KES {reference_resale_value or 0:,.0f}"
                     )
 
-            # Priority 3: the same brand, category AND size in sales stock.
-            # Brand and category alone are not a price for this item: the
-            # Haier fridge median (14,000) produced a 7,000 offer on a
-            # six-month-old fridge. Without a size match the engine prices
-            # from the verified new price instead.
-            _cat_median = (sales_result or {}).get("median_selling_price")
-            if (
-                not reference_resale_value
-                and sales_result
-                and sales_result.get("match_type") == "brand_category_size"
-                and _cat_median
-                and float(_cat_median) > 0
-            ):
-                reference_resale_value = float(_cat_median)
-                reference_source = "sales_stock_category"
+            # The same brand, category AND size in the stock sheet supports the
+            # identification and nothing else. Brand and category alone are not
+            # even that: the Haier fridge median (14,000) produced a 7,000 offer
+            # on a six-month-old fridge.
+            if sales_result and sales_result.get("match_type") == "brand_category_size":
                 v6_has_sales_stock_match = True
                 logger.info(
-                    f"v6 ref: sales stock brand+category+size — "
-                    f"median resale KES {reference_resale_value:,.0f} "
-                    f"({sales_result['count']} records)"
+                    f"v7 ref: stock sheet has this brand, category and size "
+                    f"({sales_result['count']} records): confidence only"
                 )
-
-            # Priority 4: External research (handled by the engine as fallback)
-            if not reference_resale_value:
-                logger.info("v6 ref: no GreenBay data match — using external research")
 
         except _KesOnlySource:
             pass
@@ -3193,6 +3187,9 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             reference_grade=v6_matrix_grade if reference_source == "matrix" else None,
             retail_price_is_guess=_is_category_default_source(req.retail_price_source),
             reference_source=reference_source,
+            reference_match_type=reference_match_type,
+            stock_list_price=stock_list_price,
+            person_reasons=person_reasons,
             has_matrix_match=v6_has_matrix_match,
             has_sales_stock_match=v6_has_sales_stock_match,
             unavailable_sources=unavailable_sources,
@@ -3303,7 +3300,10 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 "message": result.decision_reason,
             }
             logger.info(f"CR-3 Smart redirect: age={req.age_years}, grade={grade_lower}")
-        elif is_review_flag and result.decision not in ("reject", "redirect_to_agents"):
+        elif is_review_flag and result.decision not in ("reject", "redirect_to_agents", "review"):
+            # Safety net only: the engine already sends items over 5 years old
+            # and partially working ones to a person, with its reasons and the
+            # indicative figure, and that text is kept.
             review_reasons = []
             if req.age_years > 5:
                 review_reasons.append(f"Product age ({req.age_years:.0f} years) exceeds 5-year threshold")

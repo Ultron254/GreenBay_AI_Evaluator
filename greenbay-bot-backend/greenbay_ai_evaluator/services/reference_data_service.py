@@ -1162,8 +1162,10 @@ async def refresh_reference_data() -> tuple[int, int]:
     except Exception as e:  # noqa: BLE001
         logger.warning(f"Internal price sync skipped: {e}")
 
-    # Learn: recompute calibrated acquisition ratios from the team's own
-    # evaluations so pricing continuously tracks the internal trend.
+    # Dashboard only (Nov 2026): recompute the calibrated acquisition ratios
+    # so the accuracy report can show what the team's own prices imply. They
+    # no longer reach an offer: the engine prices from one approved constant
+    # (engine/value_policy.LIST_PRICE_SHARE).
     try:
         await asyncio.to_thread(compute_calibrated_ratios)
     except Exception as e:  # noqa: BLE001
@@ -1428,6 +1430,14 @@ def _collapse(s: str) -> str:
 # Calibrated acquisition ratios (Jul 2026) — learned from the team's OWN
 # evaluations so every offer tracks what GreenBay would actually pay.
 #
+# NOT USED FOR OFFERS since the Nov 2026 value policy. A ratio that moves at
+# run time took fridges from 0.90 to 0.685 on 6 Oct 2026 with no decision by
+# anyone, and it is calibrated against the stock sheet, a frozen copy from
+# 23 May 2026. The engine now pays one approved constant (0.72 of the expected
+# list price, engine/value_policy.py). Everything below is kept callable for
+# the dashboard and the accuracy report only; nothing in the offer path reads
+# it. Do not wire it back into an offer without the owner's decision.
+#
 # For each tracker row where the internal team recorded a price, we compute the
 # residual the static engine cannot explain:
 #     r = internal_price / (new_price * depreciation(age, cat) * condition)
@@ -1593,7 +1603,8 @@ def get_calibrated_ratios() -> dict[str, dict[str, Any]]:
 
 
 def get_category_acquisition_ratio(category: str) -> float:
-    """Return the acquisition ratio for a category.
+    """Return the acquisition ratio for a category. DASHBOARD ONLY since the
+    Nov 2026 value policy: the offer engine no longer calls this.
 
     Prefers the CALIBRATED ratio learned from the internal team's own closed
     evaluations (refreshed every 6h); falls back to the static real-data table

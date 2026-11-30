@@ -235,17 +235,54 @@ class TestTablesAndMigration:
 # the shadow asking-aware offer
 # ---------------------------------------------------------------------------
 class TestShadowOffer:
-    def test_the_constants_are_the_backtested_ones(self):
-        assert (svc.SHADOW_ENGINE_WEIGHT, svc.SHADOW_ASKING_WEIGHT, svc.SHADOW_ASK_RATIO) == (0.25, 0.75, 0.75)
+    def test_the_constants_are_the_researched_ones(self):
+        # Nov 2026: the research's full asking-price rule replaced the first
+        # linear blend (0.25 x engine + 0.75 x 0.75 x ask).
+        assert (svc.SHADOW_VALUE_WEIGHT, svc.SHADOW_ASKING_WEIGHT, svc.SHADOW_ASK_RATIO,
+                svc.SHADOW_CEILING) == (0.40, 0.60, 0.77, 1.20)
         src = inspect.getsource(svc)
-        assert "backtest" in src and "29 Sep 2026" in src and "SHADOW" in src
+        assert "SHADOW" in src and "63 purchases" in src and "ASKING_PRICE_MODE" in src
 
     def test_blend(self):
-        # 0.25 x 10,000 + 0.75 x (0.75 x 16,000) = 2,500 + 9,000
+        # value^0.4 x (0.77 x ask)^0.6 = 10,000^0.4 x 12,320^0.6 = 11,333.6, under the
+        # 1.20 x value ceiling of 12,000, to the nearest 500
         out = svc.shadow_offer(engine_offer=10000, asking_price=16000, new_price=None,
+                               category="refrigerator", round_step=500, value=10000)
+        assert out["blend"] == pytest.approx(11333.6, abs=0.1) and out["offer"] == 11500
+        assert out["capped_by"] == [] and out["basis"] == "asking_blend"
+        assert out["cap_only_offer"] == 10000 and out["value"] == 10000
+        assert out["weights"] == {"value": 0.4, "asking": 0.6, "ask_ratio": 0.77, "ceiling": 1.2}
+
+    def test_the_lift_is_at_most_twenty_percent_of_our_value(self):
+        out = svc.shadow_offer(engine_offer=10000, asking_price=90000, new_price=None,
+                               category="refrigerator", round_step=500, value=10000)
+        assert out["offer"] == 12000 and out["capped_by"] == ["value_ceiling"]
+
+    def test_stays_at_our_value_until_077_of_the_ask_passes_it(self):
+        out = svc.shadow_offer(engine_offer=10000, asking_price=12500, new_price=None,   # 0.77 x 12,500 = 9,625
+                               category="refrigerator", round_step=500, value=10000)
+        assert out["offer"] == 10000 == out["cap_only_offer"]
+
+    def test_a_low_ask_is_paid_in_full(self):
+        out = svc.shadow_offer(engine_offer=7000, asking_price=7000, new_price=None,
+                               category="refrigerator", round_step=500, value=10000)
+        assert out["offer"] == 7000 and "asking_price" in out["capped_by"]
+
+    def test_without_a_value_the_engine_offer_stands_in(self):
+        # An evaluation made before the value policy has no value figure.
+        old = svc.shadow_offer(engine_offer=10000, asking_price=16000, new_price=None,
                                category="refrigerator", round_step=500)
-        assert out["offer"] == 11500 and out["blend"] == 11500 and out["capped_by"] == []
-        assert out["basis"] == "asking_blend"
+        assert old["offer"] == 11500 and old["value"] == 10000
+
+    def test_it_is_the_engines_own_rule(self):
+        from greenbay_ai_evaluator.engine import value_policy as vp
+
+        for value, ask in ((20846.0, 25000.0), (20846.0, 40000.0), (9000.0, 30000.0), (30000.0, 12000.0)):
+            mine = svc.shadow_offer(engine_offer=None, asking_price=ask, new_price=65000,
+                                    category="refrigerator", round_step=500, value=value)["offer"]
+            priced = vp.apply_asking_price(value, ask, mode="blend")["offer"]
+            assert mine == vp.finish_offer(priced, asking=ask, cap=65000 * 0.70, round_step=None,
+                                           kes_scale=1.0)[0]
 
     def test_no_asking_price_is_the_engine_offer(self):
         for asking in (None, 0, -5):
@@ -254,15 +291,15 @@ class TestShadowOffer:
             assert out["offer"] == 8200.0 and out["basis"] == "engine_offer"
 
     def test_capped_by_the_engines_new_price_ceiling(self):
-        # microwave: at most 45% of new. 0.45 x 20,000 = 9,000 < blend 11,500.
-        assert offer_engine._max_tradein_to_new("microwave") == 0.45
+        # microwave: at most 50% of new. 0.50 x 20,000 = 10,000 < blend 11,334.
+        assert offer_engine._max_tradein_to_new("microwave") == 0.50
         out = svc.shadow_offer(engine_offer=10000, asking_price=16000, new_price=20000,
-                               category="microwave", round_step=500)
-        assert out["offer"] == 9000 and out["new_price_cap"] == 9000
+                               category="microwave", round_step=500, value=10000)
+        assert out["offer"] == 10000 and out["new_price_cap"] == 10000
         assert out["capped_by"] == ["new_price_ceiling"]
 
     def test_never_above_the_asking_price(self):
-        # blend 7,500 + 5,625 = 13,125 > asking 10,000
+        # our value 30,000 is above the 10,000 asked: the ask is paid in full
         out = svc.shadow_offer(engine_offer=30000, asking_price=10000, new_price=None,
                                category="refrigerator", round_step=500)
         assert out["offer"] == 10000 and "asking_price" in out["capped_by"]
@@ -270,7 +307,10 @@ class TestShadowOffer:
     def test_rounding_never_lifts_it_above_the_asking_price(self):
         out = svc.shadow_offer(engine_offer=30000, asking_price=10300, new_price=None,
                                category="refrigerator", round_step=500)
-        assert out["offer"] == 10000  # 10,300 would round to 10,500
+        assert out["offer"] == 10300  # the ask, to the shilling: not 10,500 and not 10,000
+        near = svc.shadow_offer(engine_offer=None, asking_price=10400, new_price=None,
+                                category="refrigerator", round_step=500, value=10300)
+        assert near["offer"] == 10400  # 10,300 rounds to 10,500, held at the ask
         tiny = svc.shadow_offer(engine_offer=1000, asking_price=300, new_price=None,
                                 category="kettle", round_step=500)
         assert tiny["offer"] == 300  # smaller than one step: the asking price itself
@@ -286,16 +326,21 @@ class TestShadowOffer:
         step = int(get_currency_config("UG")["round_step"])
         out = svc.shadow_offer(engine_offer=400000, asking_price=600000, new_price=None,
                                category="refrigerator", round_step=step)
-        assert out["blend"] == 437500 and out["offer"] == 440000 and out["offer"] % step == 0
+        # 400,000^0.4 x (0.77 x 600,000)^0.6 = 436,100, to the nearest 10,000
+        assert out["blend"] == pytest.approx(436100, abs=100) and out["offer"] == 440000
+        assert out["offer"] % step == 0
 
     def test_stored_in_the_snapshot_and_the_outcome_row(self, db, evidence):  # noqa: F811
         out = _evaluate(db, seller_asking_price=25000)
         vs = db.query(ValuationSession).one()
         row = _outcome(db, out.session_id)
         shadow = vs.valuation_snapshot["shadow"]
-        # 0.25 x 18,500 + 0.75 x 18,750 = 18,687.5, to the nearest 500
-        assert shadow["blend"] == 18687.5 and shadow["offer"] == 18500 == row.shadow_offer
+        # value 20,846; 0.77 x 25,000 = 19,250 is under it, so the offer stays at
+        # the value: 21,000 to the nearest 500
+        assert shadow["value"] == pytest.approx(20846, abs=1) and shadow["blend"] == pytest.approx(19873, abs=1)
+        assert shadow["offer"] == 21000 == row.shadow_offer
         assert shadow["new_price_cap"] == 45500  # 70% of the 65,000 anchor
+        assert shadow["live_mode"] == "cap_only" and shadow["preset"] == "recommended"
 
     def test_never_shown_and_never_changes_the_decision(self, db, evidence, monkeypatch):  # noqa: F811
         with_ledger = _evaluate(db, seller_asking_price=40000)
@@ -304,14 +349,25 @@ class TestShadowOffer:
         for field in ("opening_offer", "decision", "confidence_score", "acquisition_ceiling", "walkaway_limit"):
             assert getattr(with_ledger, field) == getattr(without, field), field
         assert "shadow" not in with_ledger.model_dump_json().lower()
-        # The engine never imports the shadow maths.
+        # The engine works out both asking-price figures (one setting switches
+        # which is live), but it never reads the stored one back.
         assert "shadow" not in inspect.getsource(offer_engine).lower()
 
     def test_differs_from_the_engine_offer_when_the_customer_asks_more(self, db, evidence):  # noqa: F811
         out = _evaluate(db, seller_asking_price=40000)
         row = _outcome(db, out.session_id)
-        # 0.25 x 18,500 + 0.75 x 30,000 = 27,125 -> 27,000
-        assert row.engine_offer == 18500 and row.shadow_offer == 27000
+        # value 20,846; 0.77 x 40,000 = 30,800 lifts the blend to 26,347, held at
+        # 1.20 x value = 25,015 -> 25,000. Live (cap only) the offer stays at 21,000.
+        assert row.engine_offer == 21000 and row.shadow_offer == 25000
+
+    def test_the_setting_that_makes_it_live(self, db, evidence, monkeypatch):  # noqa: F811
+        monkeypatch.setenv("ASKING_PRICE_MODE", "blend")
+        out = _evaluate(db, seller_asking_price=40000)
+        row = _outcome(db, out.session_id)
+        shadow = db.query(ValuationSession).one().valuation_snapshot["shadow"]
+        assert out.opening_offer == 25000 == row.engine_offer == row.shadow_offer
+        assert shadow["live_mode"] == "blend" and shadow["cap_only_offer"] == 21000
+        assert row.policy_version == "value-v1/recommended/blend"
 
 
 # ---------------------------------------------------------------------------
@@ -322,7 +378,10 @@ class TestSnapshot:
         out = _evaluate(db, seller_asking_price=25000, size_value=250, size_unit="litre")
         vs = db.query(ValuationSession).one()
         s = vs.valuation_snapshot
-        assert s["base_value"] == {"value": 30000.0, "source": "sales_stock_exact"}
+        # The value comes from the new price; the stock figure is not a base.
+        assert s["base_value"]["source"] == "new_price_formula"
+        assert s["base_value"]["value"] == pytest.approx(20846, abs=1)
+        assert s["reference"] == {"resale_value": 20000.0, "source": "matrix"}   # the matrix row, evidence only
         src = s["price_sources"]
         assert src["gemini"] == {"new_price": 64000.0, "status": "ok"}
         assert src["sonar"] == {"new_price": 66000.0, "status": "ok"}
@@ -330,7 +389,14 @@ class TestSnapshot:
         assert src["stock"] == {"median_selling_price": 30000.0, "count": 4, "match_type": "exact_model"}
         assert src["new_price_estimate"] == 65000 and src["new_price_estimate_source"]
         assert src["wizard_retail_source"] == "category_default"
-        assert s["acquisition_ratio"]["used"] == 0.73 and s["acquisition_ratio"]["source"] == "static"
+        assert s["acquisition_ratio"]["used"] == 0.72 and s["acquisition_ratio"]["source"] == "policy_constant"
+        pol = s["policy"]
+        assert (pol["preset"], pol["tv_preset"], pol["asking_price_mode"]) == ("recommended", "", "cap_only")
+        assert pol["value_target"] == pytest.approx(20846, abs=1) and pol["instant_offer"] is True
+        assert (pol["offer_cap_only"], pol["offer_asking_blend"]) == (21000, 21000)
+        assert pol["review_reasons"] == [] and pol["auto_offer_limit"] == 40000
+        assert pol["breakdown"]["S"] == 0.46 and pol["breakdown"]["list_price_known"] == 30000
+        assert s["policy_version"] == "value-v1/recommended/cap_only"
         assert s["engine"]["confidence"] == out.confidence_score
         assert s["engine"]["decision"] == out.decision
         assert s["engine"]["opening_offer"] == out.opening_offer
@@ -380,14 +446,15 @@ class TestSnapshot:
     def test_outcome_row_carries_the_offer_time_figures(self, db, evidence):  # noqa: F811
         out = _evaluate(db, seller_asking_price=25000)
         row = _outcome(db, out.session_id)
-        assert (row.engine_offer, row.asking_price, row.reference_new_price) == (18500, 25000, 65000)
+        assert (row.engine_offer, row.asking_price, row.reference_new_price) == (21000, 25000, 65000)
         assert (row.category, row.portal, row.country, row.currency) == ("refrigerator", "greenbay-ke", "KE", "KES")
         assert (row.policy_arm, row.offer_propensity, row.is_test) == ("live", 1.0, False)
-        assert row.reference_level == "sales_stock_exact" and row.engine_decision == out.decision
+        assert row.reference_level == "new_price_formula" and row.engine_decision == out.decision
+        assert row.policy_version == "value-v1/recommended/cap_only"
 
     def test_an_evaluation_sent_to_a_person_shows_no_offer(self, db, evidence):  # noqa: F811
-        out = _evaluate(db)
-        assert out.decision == "review"
+        out = _evaluate(db, age_years=7)   # over 5 years: a person decides
+        assert out.decision == "review" and out.opening_offer > 0
         row = _outcome(db, out.session_id)
         assert row.offer_shown is None and row.engine_offer == out.opening_offer
         assert [e.event_type for e in _events(db, out.session_id)] == ["evaluate_submit"]
@@ -426,16 +493,23 @@ class TestSnapshot:
         base = dict(category="refrigerator", brand="Samsung", model="RT34", age_years=2, condition_grade="B",
                     condition_score=70, defects=[], image_quality_score=80, risk_score=10, comparables=[],
                     pricing_policy=policy, retail_price=60000)
+        verified = {"reconciled_price": 60000, "new_price_verified": True, "num_real_sources": 2, "sources": []}
+        base["price_verification"] = verified
         plain = compute_valuation(seller_asking_price=None, **base)
-        assert plain.guardrails_fired == [] and plain.acquisition_ratio > 0 and plain.new_price_anchor == 60000
-        capped = compute_valuation(seller_asking_price=5000, **base)
-        assert "asking_cap" in capped.guardrails_fired and capped.opening_offer == 5000
+        assert plain.guardrails_fired == [] and plain.acquisition_ratio == 0.72 and plain.new_price_anchor == 60000
+        capped = compute_valuation(seller_asking_price=15000, **base)
+        assert "asking_cap" in capped.guardrails_fired and capped.opening_offer == 15000
         risky = compute_valuation(seller_asking_price=None, **{**base, "risk_score": 60, "image_quality_score": 40})
-        assert risky.guardrails_fired[:2] == ["image_quality_penalty", "risk_ceiling_cut"]
-        new = compute_valuation(seller_asking_price=None, **{**base, "age_years": 0.1, "condition_grade": "A",
-                                                           "reference_resale_value": 59000,
-                                                           "reference_source": "sales_stock_exact"})
-        assert "new_price_ceiling" in new.guardrails_fired and new.new_price_ceiling_applied
+        assert risky.guardrails_fired == ["risk_ceiling_cut", "poor_photos"]   # no image-quality price penalty
+        row = compute_valuation(seller_asking_price=None, **{**base, "reference_resale_value": 26000,
+                                                           "reference_source": "matrix",
+                                                           "reference_match_type": "model"})
+        assert row.guardrails_fired == ["matrix_evidence"]
+        old = compute_valuation(seller_asking_price=None, **{**base, "age_years": 9, "price_verification": None,
+                                                           "retail_price_is_guess": True})
+        assert old.guardrails_fired == ["category_guess_confidence_cap", "age_over_limit"]
+        dear = compute_valuation(seller_asking_price=None, **{**base, "stock_list_price": 20000})
+        assert dear.guardrails_fired == ["list_price_alert"]
 
     def test_snapshot_survives_odd_values(self):
         odd = svc._jsonable({"nan": float("nan"), "inf": float("inf"), "when": datetime(2026, 11, 30),
@@ -872,7 +946,8 @@ class TestStaffRoutes:
             assert _EM_DASH not in r.json()["detail"]["message"]
         row = _outcome(db, sid)
         assert row.inspection_result is None and row.purchase_price is None
-        assert [e.event_type for e in _events(db, sid)] == ["evaluate_submit"]  # nothing half-written
+        # nothing half-written: only what the evaluation itself recorded
+        assert [e.event_type for e in _events(db, sid)] == ["evaluate_submit", "offer_made"]
 
     def test_a_pass_confirms_the_agreed_figure_and_a_fail_has_none(self, db, kenya, engine_offers):  # noqa: F811
         sid = _evaluate(db).session_id
@@ -895,8 +970,9 @@ class TestStaffRoutes:
         t = by_ref.json()
         assert t["evaluation"]["session_id"] == sid and t["evaluation"]["currency"] == "KES"
         assert t["snapshot"]["price_sources"]["gemini"]["new_price"] == 64000
-        assert [e["type"] for e in t["events"]] == ["evaluate_submit"]
-        assert t["outcome"]["shadow_offer"] == 18500 and t["outcome"]["engine_offer"] == 18500
+        assert [e["type"] for e in t["events"]] == ["evaluate_submit", "offer_made"]
+        assert t["outcome"]["shadow_offer"] == 21000 and t["outcome"]["engine_offer"] == 21000
+        assert t["snapshot"]["policy"]["preset"] == "recommended"
         assert t["photos"] == [] and "rust" in t["defect_options"]
 
     def test_queue(self, ops, db, kenya, engine_offers):  # noqa: F811
@@ -1043,7 +1119,10 @@ class TestSummary:
         assert r.status_code == 200
         body = r.json()
         assert body["overall"]["vs_team_price"] == seeded["overall"]["vs_team_price"]
-        assert body["shadow"]["engine_weight"] == 0.25 and "never shown" in body["shadow"]["note"]
+        assert body["shadow"]["value_weight"] == 0.40 and "never shown" in body["shadow"]["note"]
+        assert (body["shadow"]["asking_weight"], body["shadow"]["ask_ratio"], body["shadow"]["ceiling"]) == (
+            0.60, 0.77, 1.20)
+        assert body["shadow"]["live_asking_price_mode"] == "cap_only"
 
     def test_empty_database_is_all_zeros_not_an_error(self, db):  # noqa: F811
         s = svc.summary(db)
