@@ -1,0 +1,59 @@
+/* GreenBay ops: evaluations. Loaded after partners-ops.css, which carries the
+   shared look (header, tabs, cards, drawer, buttons). Only this page's own
+   pieces live here. Built for a phone first: CX price from the shop floor. */
+
+/* queue card: item, three figures, the team price box */
+.e-item { gap: 12px; }
+@media (min-width: 900px) { .e-item { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(280px, 1fr); } }
+.e-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.e-fig { background: var(--g-paper); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.e-fig span { display: block; font-size: .72rem; color: var(--g-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.e-fig b { display: block; font-weight: 700; font-variant-numeric: tabular-nums; font-size: .95rem; overflow-wrap: anywhere; }
+.e-fig.team { background: var(--g-green-soft); }
+.e-fig.shadow { background: #EEE9F8; }
+.e-price { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.e-price input[type=number] { flex: 1 1 130px; min-width: 0; font-size: 1.05rem; font-weight: 600; }
+.e-price .o-btn { flex: 0 0 auto; }
+.e-saved { font-size: .82rem; color: var(--g-green-dk); }
+
+.o-badge.d-accepted { background: var(--g-green-soft); border-color: #BFDDC6; color: var(--g-green-dk); }
+.o-badge.d-rejected, .o-badge.d-failed { background: var(--g-red-soft); border-color: #F0C5C0; color: var(--g-red); }
+.o-badge.d-countered, .o-badge.d-talk_to_team, .o-badge.d-repriced { background: var(--g-amber-soft); border-color: #EBCF9C; color: #6B4100; }
+.o-badge.d-no_response { background: #E7EEF5; border-color: #C8D6E4; color: #234A6D; }
+.o-badge.d-pass { background: var(--g-green-soft); border-color: #BFDDC6; color: var(--g-green-dk); }
+
+/* drawer */
+.e-photos { display: flex; gap: 8px; overflow-x: auto; margin: 12px 0; padding-bottom: 4px; }
+.e-photos a { flex: 0 0 auto; }
+.e-photos img { height: 128px; width: auto; border-radius: 10px; border: 1px solid var(--g-line); display: block; background: #FFFFFF; }
+.e-section { background: var(--g-card); border: 1px solid var(--g-line); border-radius: 12px; margin-top: 12px; }
+.e-section > summary { cursor: pointer; padding: 12px 14px; font-weight: 600; list-style-position: inside; }
+.e-section > summary small { font-weight: 400; color: var(--g-muted); margin-left: 6px; }
+.e-section[open] > summary { border-bottom: 1px solid var(--g-line); }
+.e-section .o-form { padding: 6px 14px 16px; max-width: none; }
+.e-section .o-form input, .e-section .o-form select, .e-section .o-form textarea { width: 100%; }
+.e-section textarea { padding: 10px 12px; border-radius: 10px; border: 1px solid #A39887; background: #FFFFFF; min-height: 64px; font: inherit; color: inherit; }
+.e-section input[type=date] { padding: 10px 12px; border-radius: 10px; border: 1px solid #A39887; background: #FFFFFF; min-height: 44px; }
+.e-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 10px; }
+.e-two > div { display: grid; gap: 6px; align-content: start; }
+.e-checks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; padding: 4px 0; }
+.e-checks label { font-weight: 400; margin: 0; display: flex; gap: 8px; align-items: center; min-height: 36px; }
+.e-section .o-form .e-checks input { width: 18px; height: 18px; flex: 0 0 auto; }
+.e-knew { padding: 6px 14px 14px; font-size: .88rem; }
+.e-knew .o-kv { grid-template-columns: 150px 1fr; margin: 8px 0; }
+.e-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* summary */
+.e-scroll { overflow-x: auto; margin-bottom: 20px; }
+.e-table { min-width: 720px; }
+.e-table td, .e-table th { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.e-table td.num, .e-table th.num { text-align: right; }
+.e-closer { font-weight: 700; color: var(--g-green-dk); }
+.e-h3 { font: 700 1.1rem/1.2 var(--f-head); margin: 18px 0 8px; }
+@media (max-width: 640px) {
+  /* Keep the comparison as a real table on a phone: it scrolls sideways. */
+  .e-table thead { display: table-header-group; }
+  .e-table tr { display: table-row; padding: 0; }
+  .e-table td { border-bottom: 1px solid var(--g-line); padding: 8px 10px; }
+  .e-two { grid-template-columns: 1fr; }
+}
