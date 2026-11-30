@@ -240,6 +240,10 @@ class ValuationResult:
 # ---------------------------------------------------------------------------
 # Depreciation helper (v6 — linear interpolation)
 # ---------------------------------------------------------------------------
+def _clamp(value: float, low: float, high: float) -> float:
+    return max(low, min(high, value))
+
+
 def depreciation_factor(age_years: float, category: str = "") -> float:
     """Return remaining-value fraction after *age_years* of use.
 
@@ -589,6 +593,14 @@ def compute_valuation(
     # v6 new parameters
     reference_resale_value: float | None = None,
     reference_source: str = "",
+    # The age (years) and grade the matrix row itself is priced at, when the
+    # sheet states them. The row is already a used-item price, so the engine
+    # adjusts only for the DIFFERENCE between the row and the customer's item.
+    reference_age_years: float | None = None,
+    reference_grade: str | None = None,
+    # True when retail_price is the wizard's per-category guess and not a
+    # price anyone looked up or typed for this item.
+    retail_price_is_guess: bool = False,
     has_matrix_match: bool = False,
     has_sales_stock_match: bool = False,
     round_step: int = 500,
@@ -639,20 +651,37 @@ def compute_valuation(
             f"median resale from GreenBay stock = KES {base_value:,.0f}"
         )
     elif reference_resale_value and reference_resale_value > 0 and reference_source == "matrix":
-        # Matrix gives recommended price range — apply depreciation + condition
-        depr = depreciation_factor(age_years, category)
-        base_value = reference_resale_value * depr * cond_mult
+        # A matrix row is the price of a USED item at the row's own age band
+        # and grade. Multiplying it by the full depreciation and condition
+        # factors charged age and wear a second time (a 2-year-old Grade B
+        # fridge priced from a "1 to 2 years, Grade B" row lost a further 43%).
+        # Adjust only for how the customer's item differs from the row.
+        depr_item = depreciation_factor(age_years, category)
+        depr_row = (
+            depreciation_factor(reference_age_years, category)
+            if reference_age_years is not None and reference_age_years >= 0 else depr_item
+        )
+        cond_row = CONDITION_FACTORS.get(str(reference_grade or "").upper(), cond_mult)
+        age_adj = _clamp(depr_item / depr_row if depr_row > 0 else 1.0, 0.4, 1.5)
+        cond_adj = _clamp(cond_mult / cond_row if cond_row > 0 else 1.0, 0.6, 1.2)
+        base_value = reference_resale_value * age_adj * cond_adj
         base_value_source = "matrix"
         trace_lines.append(
-            f"Base value (matrix): KES {reference_resale_value:,.0f} "
-            f"* depr {depr:.3f} * cond {cond_mult:.2f} = KES {base_value:,.0f}"
+            f"Base value (matrix row for this item): KES {reference_resale_value:,.0f} "
+            f"x age adjustment {age_adj:.2f} x condition adjustment {cond_adj:.2f} "
+            f"= KES {base_value:,.0f}"
         )
     else:
         # Fallback: use reconciled/frontend retail price + depreciation
         effective_retail = retail_price
         if price_verification and price_verification.get("reconciled_price"):
             reconciled = price_verification["reconciled_price"]
-            if reconciled > 0 and (retail_price <= 0 or 0.2 <= reconciled / max(retail_price, 1) <= 5.0):
+            # The verified price is used as found. It used to be ignored when it
+            # was more than 5x (or under a fifth of) the wizard's category
+            # guess, so a 330,000 fridge was priced as a 65,000 one and paid
+            # LESS than a 325,000 fridge. Outliers are already screened by the
+            # lookup's own sanity bands.
+            if reconciled > 0:
                 effective_retail = reconciled
 
         depr = depreciation_factor(age_years, category)
@@ -950,8 +979,13 @@ def compute_valuation(
     # because estimated_resale_value was under-sourced (a used listing read as
     # new), so measuring against it would re-collapse the offer to the bad
     # number. That path already forces human review.
+    # Skipped too when the historical floor fired: that floor now rests on
+    # closed deals for this exact model, which is better evidence of value than
+    # the estimate it would be measured against (it used to raise an offer to
+    # 8,500 only for this step to cut it back to 4,000).
     if (
         not new_price_floor_applied
+        and not floor_applied
         and estimated_resale_value > 0
         and opening_offer > estimated_resale_value * MAX_OFFER_TO_RESALE
     ):
@@ -992,6 +1026,17 @@ def compute_valuation(
         trace_lines.append(
             f"AUTO-ROUTED TO HUMAN: confidence {confidence_score:.0f}% below 80% threshold."
         )
+
+    # An offer priced from the wizard's category guess (no verified new price,
+    # no row for this item in GreenBay's own sheets) is not one to show a
+    # customer as final: the guess is 19 to 50% below real mid-range prices.
+    if retail_price_is_guess and base_value_source == "external_research" and not anchor_verified:
+        if confidence_score >= 80:
+            trace_lines.append(
+                "AUTO-ROUTED TO HUMAN: no verified new price and no GreenBay "
+                "reference for this item, so the figure rests on a category guess."
+            )
+        confidence_score = min(confidence_score, 60.0)
 
     pricing_justification = "\n".join(trace_lines)
 

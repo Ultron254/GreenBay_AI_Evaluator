@@ -1800,7 +1800,27 @@ _SIZE_UNIT_BY_CATEGORY: dict[str, str] = {
 }
 
 
-def _infer_size_from_text(category: str, *texts: str) -> tuple[float | None, str | None]:
+_COMMON_TV_INCHES = frozenset({
+    19, 22, 24, 28, 32, 39, 40, 42, 43, 48, 49, 50, 55, 58, 60, 65, 70, 75, 77,
+    80, 82, 83, 85, 86, 98, 100,
+})
+
+
+def identity_blank(value: Any) -> bool:
+    """True when a brand or model value carries no information.
+
+    The wizard sends the string "Unknown" when the label was not read, and
+    "Unknown" is truthy: every `if not req.brand` check treated it as a real
+    brand, so photo-read brands and models were never filled in.
+    """
+    return str(value or "").strip().lower() in (
+        "", "unknown", "unkown", "n/a", "na", "none", "null", "not sure", "other", "-",
+    )
+
+
+def _infer_size_from_text(
+    category: str, *texts: str, code_texts: tuple[str, ...] | None = None,
+) -> tuple[float | None, str | None]:
     """Best-effort size inference from model number / vision text / titles.
 
     Returns (value, unit) or (None, None). Category-aware so we don't, e.g.,
@@ -1822,11 +1842,23 @@ def _infer_size_from_text(category: str, *texts: str) -> tuple[float | None, str
             v = float(m.group(1))
             if 14 <= v <= 120:
                 return v, "inch"
-        # leading 2-digit token in a model code, e.g. 43S5K, 55T6C, UA55
-        for m in _re.finditer(r'\b[a-z]{0,3}(\d{2,3})[a-z0-9]*\b', blob):
-            v = float(m.group(1))
-            if 19 <= v <= 100:  # plausible TV diagonal
-                return v, "inch"
+        # Then the diagonal inside a model code: UA55TU8000, 43A4K, HTC4388FS,
+        # VP8843S, L3260KN. Only model codes are searched, and only for sizes
+        # TVs are actually sold in: scanning every sentence for any two digits
+        # read "60Hz" as a 60 inch TV and "100% functional" as 100 inches.
+        codes = code_texts if code_texts is not None else texts
+        for code in codes:
+            token = _re.sub(r"[^a-z0-9]", "", str(code or "").lower())
+            if identity_blank(code) or not _re.search(r"[a-z]", token):
+                continue
+            digits = _re.search(r"\d{2,}", token)
+            if not digits:
+                continue
+            run = digits.group(0)
+            for i in range(len(run) - 1):
+                v = int(run[i:i + 2])
+                if v in _COMMON_TV_INCHES:
+                    return float(v), "inch"
     elif unit == "kg":
         m = _re.search(r'(\d{1,2}(?:\.\d)?)\s*kg', blob)
         if m:
@@ -1840,6 +1872,53 @@ def _infer_size_from_text(category: str, *texts: str) -> tuple[float | None, str
             if 30 <= v <= 1000:
                 return v, "litre"
     return None, None
+
+
+_SERIOUS_DAMAGE = _re.compile(r"\b(rust(?:ed|y|ing)?|corro(?:sion|ded)|heavy dents?|major cracks?)\b")
+_NEGATED = _re.compile(
+    r"\b(no|not|none|without|free of|free from|zero|never|isn't|is not|aren't|doesn't|does not|n't)\b"
+    r"[^.;,]{0,40}$"
+)
+
+
+def _reports_serious_damage(defect: dict) -> bool:
+    """True when a defect entry reports rust, corrosion, a heavy dent or a major crack.
+
+    Low-severity entries and negated mentions ("no rust visible") do not count.
+    """
+    text = str(defect.get("description") or "").lower()
+    severity = str(defect.get("severity") or "").lower()
+    if severity == "low":
+        return False
+    for hit in _SERIOUS_DAMAGE.finditer(text):
+        if not _NEGATED.search(text[:hit.start()]):
+            return True
+    return False
+
+
+_SIZE_BOUNDS: dict[str, tuple[float, float]] = {
+    "inch": (14, 120), "kg": (3, 25), "litre": (30, 1000),
+}
+
+
+def _vision_size(vision_result: dict | None, category: str) -> tuple[float, str] | None:
+    """(value, unit) the vision model read for this category, if plausible."""
+    if not vision_result:
+        return None
+    unit = _SIZE_UNIT_BY_CATEGORY.get((category or "").lower().strip())
+    if not unit:
+        return None
+    try:
+        value = float(vision_result.get("size_value") or 0)
+    except (TypeError, ValueError):
+        return None
+    said = str(vision_result.get("size_unit") or "").lower().strip()
+    said = {"inches": "inch", "in": "inch", "litres": "litre", "liters": "litre",
+            "liter": "litre", "l": "litre", "kgs": "kg"}.get(said, said)
+    low, high = _SIZE_BOUNDS[unit]
+    if said != unit or not (low <= value <= high):
+        return None
+    return value, unit
 
 
 # ---------------------------------------------------------------------------
@@ -2450,8 +2529,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                             analyze_images(
                                 images_base64=req.image_data[:8],
                                 category=req.category,
-                                brand_hint=req.brand,
-                                model_hint=req.model,
+                                brand_hint=None if identity_blank(req.brand) else req.brand,
+                                model_hint=None if identity_blank(req.model) else req.model,
                                 age_years=req.age_years,
                                 api_key=settings.anthropic_api_key,
                             )
@@ -2523,8 +2602,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 lens_result = identify_product_multi(
                     images_b64=req.image_data[:3],  # Use first 3 images
                     category_hint=req.category,
-                    brand_hint=req.brand,
-                    model_hint=req.model,
+                    brand_hint="" if identity_blank(req.brand) else req.brand,
+                    model_hint="" if identity_blank(req.model) else req.model,
                     google_cloud_api_key=settings_for_lens.google_cloud_api_key,
                 )
                 if lens_result and lens_result.confidence > 20:
@@ -2534,9 +2613,9 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                         f"price={lens_result.estimated_retail_price_kes}"
                     )
                     # Enrich request data with Google Lens findings
-                    if lens_result.brand and not req.brand:
+                    if lens_result.brand and identity_blank(req.brand):
                         req.brand = lens_result.brand
-                    if lens_result.model and not req.model:
+                    if lens_result.model and identity_blank(req.model):
                         req.model = lens_result.model
                     # Use Google Lens retail price as a reference if we don't have one
                     # (a KES figure, so never in a local-currency market)
@@ -2548,6 +2627,20 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                         logger.info(f"Using Google Lens retail price: {req.retail_price}")
             except Exception as le:
                 logger.warning(f"Google Lens identification failed: {le}")
+
+        # 3c-ii. Use the brand and model the photos actually show. The vision
+        # model reads them off the label, but they were only ever logged: the
+        # request kept "Unknown", the price lookup searched for an unknown
+        # model, found nothing, and a category guess became the new price.
+        if vision_result:
+            _seen_brand = _label_text(vision_result.get("brand_detected"))
+            _seen_model = _label_text(vision_result.get("model_detected"), 120)
+            if _seen_brand and identity_blank(req.brand):
+                req.brand = _seen_brand
+                logger.info(f"Brand taken from the photos: {req.brand}")
+            if _seen_model and identity_blank(req.model):
+                req.model = _seen_model
+                logger.info(f"Model taken from the photos: {req.model}")
 
         # 3d. Resolve appliance size (v6.1) — user value wins; else infer.
         size_value = req.size_value if (req.size_value and req.size_value > 0) else None
@@ -2562,8 +2655,15 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             _lens_name = lens_result.product_name if lens_result else ""
             inferred_v, inferred_u = _infer_size_from_text(
                 req.category, req.model, _vision_model, _vision_obs, _lens_name,
+                code_texts=(req.model, _vision_model),
             )
-            if inferred_v:
+            _seen_size = _vision_size(vision_result, req.category)
+            if _seen_size:
+                # A size the vision model read off a label or badge beats one
+                # guessed from the digits of a model code.
+                size_value, size_unit, size_source = _seen_size[0], _seen_size[1], "photo"
+                logger.info(f"Size read from the photos: {size_value:g} {size_unit}")
+            elif inferred_v:
                 size_value, size_unit, size_source = inferred_v, inferred_u, "inferred"
                 logger.info(f"Size inferred: {size_value} {size_unit} (from model/vision text)")
             else:
@@ -2646,8 +2746,12 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         defect_types = {d.get("type", "").lower() for d in defects_dicts}
         defect_descs = " ".join(d.get("description", "").lower() for d in defects_dicts)
 
+        # A description is only grounds to reject when it reports the damage.
+        # Matching the bare word rejected "no rust visible" and "light surface
+        # rust on the back panel" alike; low-severity notes and negations are
+        # not a reason to turn a customer away.
         is_hard_reject = bool(defect_types & HARD_REJECT_KEYWORDS) or any(
-            kw in defect_descs for kw in ["rust", "rusted", "heavy dent", "major crack"]
+            _reports_serious_damage(d) for d in defects_dicts
         )
         grade_lower = req.condition_grade.lower().strip()
         if grade_lower in ("d", "poor", "not working"):
@@ -2949,6 +3053,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         v6_has_matrix_match = False
         v6_has_sales_stock_match = False
         v6_matrix_new_price: float | None = None
+        v6_matrix_age_years: float | None = None
+        v6_matrix_grade: str | None = None
 
         try:
             # Sales stock and the pricing matrix are Kenyan shilling sheets.
@@ -2957,6 +3063,7 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             # Priority 1: Exact model match in sales stock
             sales_result = lookup_sales_stock(
                 brand=req.brand, model=req.model, category=req.category,
+                size_value=size_value, size_unit=size_unit,
             )
             _exact_median = (sales_result or {}).get("median_selling_price")
             if (
@@ -2982,8 +3089,11 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             # 85. Sales stock still wins the resale value itself.
             matrix_result = lookup_matrix(
                 brand=req.brand, model=req.model, category=req.category,
+                size_value=size_value, size_unit=size_unit, age_years=req.age_years,
             )
             if matrix_result:
+                v6_matrix_age_years = matrix_result.get("age_mid_years")
+                v6_matrix_grade = matrix_result.get("grade_letter")
                 # Capture the matrix NEW price separately — it is a genuine
                 # new-retail signal, used as a fallback for New Price (Estimate).
                 _mnp = matrix_result.get("new_price")
@@ -3010,12 +3120,16 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                         f"— KES {reference_resale_value or 0:,.0f}"
                     )
 
-            # Priority 3: Brand+category match in sales stock
+            # Priority 3: the same brand, category AND size in sales stock.
+            # Brand and category alone are not a price for this item: the
+            # Haier fridge median (14,000) produced a 7,000 offer on a
+            # six-month-old fridge. Without a size match the engine prices
+            # from the verified new price instead.
             _cat_median = (sales_result or {}).get("median_selling_price")
             if (
                 not reference_resale_value
                 and sales_result
-                and sales_result.get("match_type") == "brand_category"
+                and sales_result.get("match_type") == "brand_category_size"
                 and _cat_median
                 and float(_cat_median) > 0
             ):
@@ -3023,7 +3137,7 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 reference_source = "sales_stock_category"
                 v6_has_sales_stock_match = True
                 logger.info(
-                    f"v6 ref: sales stock brand+category — "
+                    f"v6 ref: sales stock brand+category+size — "
                     f"median resale KES {reference_resale_value:,.0f} "
                     f"({sales_result['count']} records)"
                 )
@@ -3055,6 +3169,9 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             price_verification=price_verification,
             historical_team_avg=historical_team_avg_for_guardrails,
             reference_resale_value=reference_resale_value,
+            reference_age_years=v6_matrix_age_years if reference_source == "matrix" else None,
+            reference_grade=v6_matrix_grade if reference_source == "matrix" else None,
+            retail_price_is_guess=_is_category_default_source(req.retail_price_source),
             reference_source=reference_source,
             has_matrix_match=v6_has_matrix_match,
             has_sales_stock_match=v6_has_sales_stock_match,

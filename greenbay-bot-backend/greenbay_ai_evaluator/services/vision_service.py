@@ -46,6 +46,10 @@ IMPORTANT rules:
 - Grade condition honestly (A=Excellent, B=Good, C=Fair, D=Poor)
 - Flag any safety concerns (frayed cords, gas leaks, cracked glass, etc.)
 - Identify brand and model from labels/logos if visible
+- Read the size or capacity when a label, badge, sticker or the model number
+  shows it (screen diagonal in inches for a TV, capacity in litres for a fridge
+  or freezer, load in kg for a washing machine). Never estimate it from how big
+  the item looks; leave it null when it is not written anywhere
 - Note completeness (missing shelves, knobs, accessories)
 - Score photo quality (sharp, well-lit = high score)
 
@@ -63,6 +67,8 @@ Return ONLY valid JSON with this schema:
 {
   "brand_detected": "string or null",
   "model_detected": "string or null",
+  "size_value": null or number,
+  "size_unit": "inch|litre|kg" or null,
   "condition_grade": "A|B|C|D",
   "condition_score": 0-100,
   "defects": [{"type": "string", "description": "string", "severity": "low|medium|high"}],

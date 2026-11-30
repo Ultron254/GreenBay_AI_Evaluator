@@ -242,18 +242,23 @@ def get_historical_price(
     # Try exact match first
     entry = _price_cache.get(key)
 
-    # If no exact match, try partial matching
+    # If no exact match, accept only the same model written differently
+    # (a region suffix, a missing space). The old fallback took ANY closed deal
+    # whose text contained the brand: a Mika 92-litre fridge bought for 8,500
+    # then capped every Mika item at 12,750, and one Samsung deal capped every
+    # Samsung TV, fridge and washing machine at 27,000.
     if entry is None:
-        brand_lower = brand.lower()
-        candidates = []
-        for cache_key, cache_entry in _price_cache.items():
-            if brand_lower in cache_key:
-                candidates.append((cache_key, cache_entry))
-
-        if candidates:
-            # Pick the one with most data points
-            candidates.sort(key=lambda x: x[1]["count"], reverse=True)
-            entry = candidates[0][1]
+        import re as _re
+        model_code = _re.sub(r"[^a-z0-9]", "", str(model or "").lower())
+        if len(model_code) >= 4 and model_code not in ("unknown", "none", "null"):
+            candidates = [
+                cache_entry for cache_key, cache_entry in _price_cache.items()
+                if model_code in _re.sub(r"[^a-z0-9]", "", cache_key)
+            ]
+            if candidates:
+                # Pick the one with most data points
+                candidates.sort(key=lambda x: x["count"], reverse=True)
+                entry = candidates[0]
 
     if entry is None or entry["count"] == 0:
         return None
