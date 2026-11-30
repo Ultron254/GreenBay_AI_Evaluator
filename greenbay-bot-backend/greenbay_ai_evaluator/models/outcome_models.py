@@ -57,7 +57,10 @@ class EvaluationOutcome(Base):
     engine_decision = Column(String(24), nullable=True)  # accept | negotiate | decline | review | reject ...
     engine_offer = Column(Float, nullable=True)          # the engine's figure, shown or not
     offer_shown = Column(Float, nullable=True)           # what the customer saw; None when routed to a person
-    # Asking-aware offer computed in SHADOW: never shown, never used to decide.
+    # SHADOW: the figure under the asking-price rule that was NOT live for this
+    # evaluation. Blend live (default since 30 Nov 2026): the cap-only figure.
+    # Cap only live (before then): the blend figure. policy_version ends in the
+    # live mode. Never shown, never used to decide.
     shadow_offer = Column(Float, nullable=True)
     offer_low = Column(Float, nullable=True)             # value band (roadmap 7.3); empty until it exists
     offer_high = Column(Float, nullable=True)

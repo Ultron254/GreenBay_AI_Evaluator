@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     # without a code change, and an unrecognised value falls back to its default.
     pricing_preset: str = Field(default="recommended", env="PRICING_PRESET")
     pricing_tv_preset: str = Field(default="", env="PRICING_TV_PRESET")
-    asking_price_mode: str = Field(default="cap_only", env="ASKING_PRICE_MODE")
+    asking_price_mode: str = Field(default="blend", env="ASKING_PRICE_MODE")
     auto_offer_max_kes: str = Field(default="40000", env="AUTO_OFFER_MAX_KES")
     
     # Google Cloud Vision API (for Google Lens product identification)

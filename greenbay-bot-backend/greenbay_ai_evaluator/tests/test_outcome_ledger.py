@@ -340,7 +340,10 @@ class TestShadowOffer:
         assert shadow["value"] == pytest.approx(20846, abs=1) and shadow["blend"] == pytest.approx(19873, abs=1)
         assert shadow["offer"] == 21000 == row.shadow_offer
         assert shadow["new_price_cap"] == 45500  # 70% of the 65,000 anchor
-        assert shadow["live_mode"] == "cap_only" and shadow["preset"] == "recommended"
+        # Blend is live (30 Nov 2026), so the stored shadow is the cap-only figure.
+        assert shadow["live_mode"] == "blend" and shadow["preset"] == "recommended"
+        assert shadow["holds"] == "cap_only" and shadow["basis"] == "asking_cap_only"
+        assert (shadow["cap_only_offer"], shadow["blend_offer"]) == (21000, 21000)
 
     def test_never_shown_and_never_changes_the_decision(self, db, evidence, monkeypatch):  # noqa: F811
         with_ledger = _evaluate(db, seller_asking_price=40000)
@@ -357,17 +360,30 @@ class TestShadowOffer:
         out = _evaluate(db, seller_asking_price=40000)
         row = _outcome(db, out.session_id)
         # value 20,846; 0.77 x 40,000 = 30,800 lifts the blend to 26,347, held at
-        # 1.20 x value = 25,015 -> 25,000. Live (cap only) the offer stays at 21,000.
-        assert row.engine_offer == 21000 and row.shadow_offer == 25000
+        # 1.20 x value = 25,015 -> 25,000, which is the live offer. The shadow is
+        # the cap-only figure: the offer stays at our value, 21,000.
+        assert row.engine_offer == 25000 and row.shadow_offer == 21000
 
-    def test_the_setting_that_makes_it_live(self, db, evidence, monkeypatch):  # noqa: F811
-        monkeypatch.setenv("ASKING_PRICE_MODE", "blend")
+    def test_blend_is_live_and_the_shadow_holds_cap_only(self, db, evidence):  # noqa: F811
         out = _evaluate(db, seller_asking_price=40000)
         row = _outcome(db, out.session_id)
         shadow = db.query(ValuationSession).one().valuation_snapshot["shadow"]
-        assert out.opening_offer == 25000 == row.engine_offer == row.shadow_offer
-        assert shadow["live_mode"] == "blend" and shadow["cap_only_offer"] == 21000
+        assert out.opening_offer == 25000 == row.engine_offer
+        assert row.shadow_offer == 21000 == shadow["offer"] == shadow["cap_only_offer"]
+        assert shadow["live_mode"] == "blend" and shadow["holds"] == "cap_only"
+        assert shadow["blend_offer"] == 25000
         assert row.policy_version == "value-v1/recommended/blend"
+
+    def test_the_setting_that_goes_back_to_cap_only(self, db, evidence, monkeypatch):  # noqa: F811
+        monkeypatch.setenv("ASKING_PRICE_MODE", "cap_only")
+        out = _evaluate(db, seller_asking_price=40000)
+        row = _outcome(db, out.session_id)
+        shadow = db.query(ValuationSession).one().valuation_snapshot["shadow"]
+        assert out.opening_offer == 21000 == row.engine_offer
+        assert row.shadow_offer == 25000 == shadow["offer"] == shadow["blend_offer"]
+        assert shadow["live_mode"] == "cap_only" and shadow["holds"] == "blend"
+        assert shadow["basis"] == "asking_blend" and shadow["cap_only_offer"] == 21000
+        assert row.policy_version == "value-v1/recommended/cap_only"
 
 
 # ---------------------------------------------------------------------------
@@ -391,12 +407,12 @@ class TestSnapshot:
         assert src["wizard_retail_source"] == "category_default"
         assert s["acquisition_ratio"]["used"] == 0.72 and s["acquisition_ratio"]["source"] == "policy_constant"
         pol = s["policy"]
-        assert (pol["preset"], pol["tv_preset"], pol["asking_price_mode"]) == ("recommended", "", "cap_only")
+        assert (pol["preset"], pol["tv_preset"], pol["asking_price_mode"]) == ("recommended", "", "blend")
         assert pol["value_target"] == pytest.approx(20846, abs=1) and pol["instant_offer"] is True
         assert (pol["offer_cap_only"], pol["offer_asking_blend"]) == (21000, 21000)
         assert pol["review_reasons"] == [] and pol["auto_offer_limit"] == 40000
         assert pol["breakdown"]["S"] == 0.46 and pol["breakdown"]["list_price_known"] == 30000
-        assert s["policy_version"] == "value-v1/recommended/cap_only"
+        assert s["policy_version"] == "value-v1/recommended/blend"
         assert s["engine"]["confidence"] == out.confidence_score
         assert s["engine"]["decision"] == out.decision
         assert s["engine"]["opening_offer"] == out.opening_offer
@@ -450,7 +466,7 @@ class TestSnapshot:
         assert (row.category, row.portal, row.country, row.currency) == ("refrigerator", "greenbay-ke", "KE", "KES")
         assert (row.policy_arm, row.offer_propensity, row.is_test) == ("live", 1.0, False)
         assert row.reference_level == "new_price_formula" and row.engine_decision == out.decision
-        assert row.policy_version == "value-v1/recommended/cap_only"
+        assert row.policy_version == "value-v1/recommended/blend"
 
     def test_an_evaluation_sent_to_a_person_shows_no_offer(self, db, evidence):  # noqa: F811
         out = _evaluate(db, age_years=7)   # over 5 years: a person decides
@@ -1122,7 +1138,10 @@ class TestSummary:
         assert body["shadow"]["value_weight"] == 0.40 and "never shown" in body["shadow"]["note"]
         assert (body["shadow"]["asking_weight"], body["shadow"]["ask_ratio"], body["shadow"]["ceiling"]) == (
             0.60, 0.77, 1.20)
-        assert body["shadow"]["live_asking_price_mode"] == "cap_only"
+        assert body["shadow"]["live_asking_price_mode"] == "blend"
+        # The page labels the shadow column from this: cap only while blend is live.
+        assert body["shadow"]["holds"] == "cap_only"
+        assert set(body["shadow"]["rows_by_live_mode"]) == {"blend", "cap_only"}
 
     def test_empty_database_is_all_zeros_not_an_error(self, db):  # noqa: F811
         s = svc.summary(db)

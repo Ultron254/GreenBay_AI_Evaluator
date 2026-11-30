@@ -518,14 +518,31 @@ class TestNewPriceAgreement:
 
 
 # ---------------------------------------------------------------------------
-# Rule 13: the asking price, live as a cap only
+# Rule 13: the asking price. The full rule (blend) is live since 30 Nov 2026;
+# cap only is one setting away and is what the shadow figure records.
 # ---------------------------------------------------------------------------
 class TestAskingPrice:
-    def test_cap_only_is_the_default(self, policy):
-        assert pricing_settings.current().asking_price_mode == "cap_only"
-        assert run(policy).asking_price_mode == "cap_only"
+    def test_blend_is_the_default(self, policy):
+        assert vp.DEFAULT_ASKING_MODE == "blend"
+        assert pricing_settings.current().asking_price_mode == "blend"
+        assert run(policy).asking_price_mode == "blend"
 
-    def test_a_high_ask_does_not_lift_the_live_offer(self, policy):
+    def test_with_no_setting_at_all_the_mode_is_blend(self, policy, monkeypatch):
+        monkeypatch.setenv("ASKING_PRICE_MODE", "")
+        assert pricing_settings.current().asking_price_mode == "blend"
+        assert PricingSettings().asking_price_mode == "blend"
+
+    def test_a_high_ask_lifts_the_offer_by_at_most_20_percent_never_above_the_ask(self, policy):
+        plain = run(policy)
+        v = plain.policy_value
+        for ask in (30_000.0, 60_000.0, 500_000.0):
+            r = run(policy, seller_asking_price=ask)
+            assert plain.opening_offer < r.opening_offer <= ask
+            assert r.opening_offer <= 1.20 * v + 250   # at most 20% of our value, plus rounding
+            assert r.offer_cap_only == plain.opening_offer   # the other mode, kept for comparison
+
+    def test_cap_only_a_high_ask_does_not_lift_the_offer(self, policy, monkeypatch):
+        monkeypatch.setenv("ASKING_PRICE_MODE", "cap_only")
         plain = run(policy)
         for ask in (30_000.0, 60_000.0, 500_000.0):
             assert run(policy, seller_asking_price=ask).opening_offer == plain.opening_offer
@@ -541,15 +558,15 @@ class TestAskingPrice:
         for ask in (350.0, 4_900.0, 10_300.0, 22_100.0, 90_000.0):
             assert run(policy, seller_asking_price=ask).opening_offer <= ask
 
-    def test_the_full_rule_is_computed_and_carried_but_not_shown(self, policy):
+    def test_cap_only_the_full_rule_is_computed_and_carried_but_not_shown(self, policy, monkeypatch):
+        monkeypatch.setenv("ASKING_PRICE_MODE", "cap_only")
         r = run(policy, seller_asking_price=40_000.0)
         v = r.policy_value
         blend = min(max(v ** 0.4 * (0.77 * 40_000) ** 0.6, v), 1.20 * v, 40_000)
         assert r.offer_asking_blend == vp.round_offer(blend)
         assert r.offer_cap_only == r.opening_offer < r.offer_asking_blend
 
-    def test_one_setting_turns_the_full_rule_on(self, policy, monkeypatch):
-        monkeypatch.setenv("ASKING_PRICE_MODE", "blend")
+    def test_the_full_rule_is_live(self, policy):
         r = run(policy, seller_asking_price=40_000.0)
         assert r.asking_price_mode == "blend"
         assert r.opening_offer == r.offer_asking_blend > r.offer_cap_only
@@ -566,9 +583,9 @@ class TestAskingPrice:
         assert r.opening_offer == 8_000 and r.decision == "review"
         assert "ask_under_half_value" in r.guardrails_fired
 
-    def test_an_unknown_mode_falls_back_to_cap_only(self, policy, monkeypatch):
+    def test_an_unknown_mode_falls_back_to_the_default(self, policy, monkeypatch):
         monkeypatch.setenv("ASKING_PRICE_MODE", "double-it")
-        assert run(policy, seller_asking_price=40_000.0).asking_price_mode == "cap_only"
+        assert run(policy, seller_asking_price=40_000.0).asking_price_mode == "blend"
 
     def test_decisions(self, policy):
         v = run(policy).policy_value
@@ -653,7 +670,7 @@ class TestRounding:
 # ---------------------------------------------------------------------------
 class TestPresetSwitch:
     def test_default_is_recommended(self, policy):
-        assert pricing_settings.current() == PricingSettings("recommended", "", "cap_only", 40_000.0)
+        assert pricing_settings.current() == PricingSettings("recommended", "", "blend", 40_000.0)
         assert run(policy).pricing_preset == "recommended"
 
     def test_environment_variable_changes_the_level_with_no_code_change(self, policy, monkeypatch):
@@ -718,19 +735,19 @@ class TestPresetSwitch:
         fields = Settings.model_fields
         for name in ("pricing_preset", "pricing_tv_preset", "asking_price_mode", "auto_offer_max_kes"):
             assert name in fields
-        assert (fields["pricing_preset"].default, fields["asking_price_mode"].default) == ("recommended", "cap_only")
+        assert (fields["pricing_preset"].default, fields["asking_price_mode"].default) == ("recommended", "blend")
         assert fields["auto_offer_max_kes"].default == "40000" and fields["pricing_tv_preset"].default == ""
 
     def test_env_example_documents_them(self):
         import pathlib
 
         text = (pathlib.Path(oe.__file__).resolve().parents[2] / "env.example").read_text()
-        for line in ("PRICING_PRESET=recommended", "PRICING_TV_PRESET=", "ASKING_PRICE_MODE=cap_only",
+        for line in ("PRICING_PRESET=recommended", "PRICING_TV_PRESET=", "ASKING_PRICE_MODE=blend",
                      "AUTO_OFFER_MAX_KES=40000"):
             assert line in text
 
     def test_label_for_the_ledger(self):
-        assert PricingSettings().label() == "value-v1/recommended/cap_only"
+        assert PricingSettings().label() == "value-v1/recommended/blend"
         long = PricingSettings("conservative", "generous", "cap_only").label()
         assert long == "value-v1/conservative+tv-generous/cap_only" or len(long) == 40
         assert len(long) <= 40
@@ -833,9 +850,10 @@ class TestJustification:
             "Value target: KES 46,750 x 0.46 x 1.00 x 0.92 x 1.00 = KES 19,716 (42% of new).",
             "6. Pricing matrix: no row for this model.",
             "Our value: KES 19,716.",
-            "8. Asking price: KES 37,000, above our value, so the offer stays at our value.",
-            "the full asking-price rule (not live) would offer KES 23,500",
-            "Figure: KES 19,500 (42% of the new price).",
+            "8. Asking price: KES 37,000, above our value. 77% of it is more than our value, "
+            "so the offer follows it up, to at most 20% above our value.",
+            "using the asking price only as a cap (not live) would offer KES 19,500",
+            "Figure: KES 23,500 (50% of the new price).",
             "WHO DECIDES: the engine.",
         ):
             assert part in text, part

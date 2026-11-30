@@ -34,7 +34,7 @@ from __future__ import annotations
 # Bump by hand whenever pricing behaviour changes. The outcome ledger stamps
 # every evaluation with it (services/outcome_service.engine_version), so
 # outcomes can be compared engine by engine.
-ENGINE_VERSION = "7.0.0-2026-11-30"
+ENGINE_VERSION = "7.1.0-2026-11-30"
 
 from dataclasses import dataclass, field
 from typing import Any
@@ -227,7 +227,7 @@ class ValuationResult:
     pricing_tv_preset: str = ""            # PRICING_TV_PRESET in force ("" = same preset)
     asking_price_mode: str = ""            # ASKING_PRICE_MODE in force
     offer_cap_only: float = 0.0            # the asking price used only as a cap
-    offer_asking_blend: float = 0.0        # the research's full asking-price rule
+    offer_asking_blend: float = 0.0        # the research's full asking-price rule (live by default)
     auto_offer_limit: float = 0.0          # in the evaluation's currency
     evidence_score: float = 0.0            # the evidence count, before the policy gate
     new_price_agreement: str = ""          # how the new-price sources agreed

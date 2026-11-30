@@ -13,7 +13,7 @@ import pytest
 PRICING_DEFAULTS = {
     "PRICING_PRESET": "recommended",
     "PRICING_TV_PRESET": "",              # empty: TVs follow PRICING_PRESET
-    "ASKING_PRICE_MODE": "cap_only",
+    "ASKING_PRICE_MODE": "blend",
     "AUTO_OFFER_MAX_KES": "40000",
 }
 

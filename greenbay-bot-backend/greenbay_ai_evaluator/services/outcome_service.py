@@ -87,15 +87,32 @@ def engine_version() -> str:
 
 
 # ---------------------------------------------------------------------------
-# SHADOW asking-aware offer
+# SHADOW offer: the asking-price rule that is NOT live
 # ---------------------------------------------------------------------------
-# The owner's decision of 30 Nov 2026: the asking price is used in SHADOW
-# first. Live offers use it only as a cap (never above the ask; an ask at or
-# below our value is paid in full). The research's FULL asking-price rule is
-# computed here on every evaluation and only stored:
+# There are two ways to use the customer's asking price (ASKING_PRICE_MODE in
+# engine/pricing_settings.py). One is live and prices the offer; the other is
+# computed here on every evaluation and only stored, so the two can be compared
+# against team and purchase prices.
 #
-#     shadow = min( max(blend, min(value, ask)), 1.20 x value, ask )
-#     blend  = value^0.4 x (0.77 x ask)^0.6
+#   WHICH FIGURE EACH STORED FIELD HOLDS (the field names never changed)
+#
+#     evaluation_outcomes.shadow_offer, snapshot["shadow"]["offer"]
+#         the figure of the mode that was NOT live for that evaluation:
+#           blend live (the default since the owner's decision of 30 Nov 2026)
+#               -> the CAP ONLY figure: never above the ask, an ask at or below
+#                  our value paid in full, a high ask never lifts the offer
+#           cap_only live (every evaluation before that decision)
+#               -> the BLEND figure, the rule below
+#     snapshot["shadow"]["holds"]            "cap_only" or "blend": which one
+#     snapshot["shadow"]["blend_offer"]      always the blend figure
+#     snapshot["shadow"]["cap_only_offer"]   always the cap-only figure
+#     evaluation_outcomes.policy_version     ends in the mode that was live
+#                                            ("value-v1/recommended/blend")
+#
+# The blend, the research's FULL asking-price rule:
+#
+#     blend figure = min( max(blend, min(value, ask)), 1.20 x value, ask )
+#     blend        = value^0.4 x (0.77 x ask)^0.6
 #
 # "value" is the engine's own value for the item (new price x share x age x
 # price level x condition, after any matrix evidence and deductions). 0.77 is
@@ -107,12 +124,10 @@ def engine_version() -> str:
 # ask, from a backtest on tracker rows before 29 Sep 2026), which blended a
 # figure that was itself wrong.
 #
-# The figure is stored beside every evaluation and compared with team and
-# purchase prices in the summary route. It is never shown to a customer and
-# never changes a decision. Turning it on is one setting, ASKING_PRICE_MODE=blend
-# (engine/pricing_settings.py), and needs the owner's sign-off. When that mode
-# is live the stored figure equals the engine's offer and ``cap_only_offer`` in
-# the snapshot keeps the other side of the comparison.
+# The shadow figure is stored beside every evaluation and compared with team
+# and purchase prices in the summary route. It is never shown to a customer and
+# never changes a decision. Going back to cap only is one setting,
+# ASKING_PRICE_MODE=cap_only; the shadow then holds the blend again.
 _SHADOW_PRESET = vp.PRESETS[vp.DEFAULT_PRESET]
 SHADOW_VALUE_WEIGHT = round(1.0 - _SHADOW_PRESET["ask_weight"], 2)   # 0.40 on our own value
 SHADOW_ASKING_WEIGHT = _SHADOW_PRESET["ask_weight"]                  # 0.60 on the asking-price anchor
@@ -133,7 +148,11 @@ def shadow_offer(
     live_mode: str | None = None,
     kes_scale: float = 1.0,
 ) -> dict[str, Any]:
-    """The asking-aware offer, for the record only.
+    """The offer under the asking-price rule that is NOT live, for the record only.
+
+    ``offer`` is the cap-only figure when *live_mode* is "blend", and the blend
+    figure otherwise (cap_only live, or a caller that names no mode). ``holds``
+    says which; ``blend_offer`` and ``cap_only_offer`` always carry both.
 
     *value* is the engine's value for the item (``ValuationResult.policy_value``).
     Without one (an evaluation made before the value policy) the engine's
@@ -154,15 +173,21 @@ def shadow_offer(
     weights = {"value": round(1.0 - p["ask_weight"], 2), "asking": p["ask_weight"],
                "ask_ratio": p["ask_share"], "ceiling": p["ceiling"]}
     base = max(0.0, _num(value) or 0.0) or engine
-    common = {"value": base or None, "preset": pre, "live_mode": live_mode, "weights": weights}
+    # The shadow is whichever rule is not live.
+    holds = "cap_only" if str(live_mode or "").strip().lower() == "blend" else "blend"
+    basis = "asking_cap_only" if holds == "cap_only" else "asking_blend"
+    common = {"value": base or None, "preset": pre, "live_mode": live_mode, "weights": weights,
+              "holds": holds}
     if not asking or asking <= 0:
         return {"offer": engine, "basis": "engine_offer", "asking_price": None, "blend": None,
-                "new_price_cap": None, "capped_by": [], "cap_only_offer": engine, **common,
+                "new_price_cap": None, "capped_by": [], "cap_only_offer": engine,
+                "blend_offer": engine, **common,
                 "note": "No asking price, so the shadow offer is the engine offer."}
     if base <= 0:
-        return {"offer": 0.0, "basis": "asking_blend", "asking_price": asking, "blend": None,
-                "new_price_cap": None, "capped_by": [], "cap_only_offer": 0.0, **common,
-                "note": "Shadow only. No value to blend with."}
+        return {"offer": 0.0, "basis": basis, "asking_price": asking, "blend": None,
+                "new_price_cap": None, "capped_by": [], "cap_only_offer": 0.0,
+                "blend_offer": 0.0, **common,
+                "note": "Shadow only. No value to work from."}
 
     policy_step = None if (currency or "KES") == "KES" and step == 500 else float(step)
     anchor = _num(new_price)
@@ -180,10 +205,14 @@ def shadow_offer(
         capped_by.append("asking_price")
     elif blended["offer"] >= p["ceiling"] * base - 1e-9:
         capped_by.append("value_ceiling")
-    return {"offer": float(max(0.0, offer)), "basis": "asking_blend", "asking_price": asking,
+    blend_offer = float(max(0.0, offer))
+    cap_only_offer = float(max(0.0, cap_only))
+    return {"offer": cap_only_offer if holds == "cap_only" else blend_offer,
+            "basis": basis, "asking_price": asking,
             "blend": round(blended["blend"], 2) if blended.get("blend") else None,
+            # capped_by describes what limited the BLEND figure, whichever one "offer" holds.
             "new_price_cap": round(cap, 2) if cap > 0 else None, "capped_by": capped_by,
-            "cap_only_offer": float(max(0.0, cap_only)), **common,
+            "cap_only_offer": cap_only_offer, "blend_offer": blend_offer, **common,
             "note": "Shadow only. Not shown to the customer and not used to decide."}
 
 
@@ -1261,9 +1290,15 @@ def summary(db: Session, *, days: int = 90, country: str = "KE") -> dict[str, An
         .order_by(EvaluationOutcome.created_at)
         .all()
     )
+    live_mode = pricing_settings.current().asking_price_mode
+    rows_by_mode = {"blend": 0, "cap_only": 0}
     by_category: dict[str, list[EvaluationOutcome]] = {}
     by_week: dict[str, list[EvaluationOutcome]] = {}
     for r in rows:
+        # policy_version ends in the mode that was live ("value-v1/recommended/blend").
+        mode = str(r.policy_version or "").rsplit("/", 1)[-1]
+        if mode in rows_by_mode:
+            rows_by_mode[mode] += 1
         by_category.setdefault(r.category or "unknown", []).append(r)
         created = _aware(r.created_at) or _now()
         monday = (created - timedelta(days=created.weekday())).date()
@@ -1275,7 +1310,12 @@ def summary(db: Session, *, days: int = 90, country: str = "KE") -> dict[str, An
         "generated_at": _iso(_now()),
         "shadow": {"value_weight": SHADOW_VALUE_WEIGHT, "asking_weight": SHADOW_ASKING_WEIGHT,
                    "ask_ratio": SHADOW_ASK_RATIO, "ceiling": SHADOW_CEILING,
-                   "live_asking_price_mode": pricing_settings.current().asking_price_mode,
+                   "live_asking_price_mode": live_mode,
+                   # Which figure the shadow column holds for evaluations made
+                   # now, and how many rows in the period were made under each
+                   # live mode (their shadow holds the other one).
+                   "holds": "cap_only" if live_mode == "blend" else "blend",
+                   "rows_by_live_mode": rows_by_mode,
                    "note": "The shadow offer is measured only. It is never shown to a customer."},
         "overall": _block(rows),
         "by_category": [{"category": c, **_block(rs)}

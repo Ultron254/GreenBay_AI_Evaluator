@@ -5,11 +5,13 @@
                          (default "": TVs follow PRICING_PRESET. "generous" pays TVs at
                          what staff pay today, 61% of new at six months, and leaves
                          every other category alone)
-    ASKING_PRICE_MODE    cap_only | blend                        (default cap_only)
-                         cap_only: the offer is never above the asking price and an ask
-                         at or below our value is paid in full. blend: the research's
-                         full rule, where a high ask may lift the offer by up to 20%.
-                         Whichever is not live is stored as the shadow offer.
+    ASKING_PRICE_MODE    cap_only | blend                        (default blend)
+                         blend: the research's full rule. An ask above our value may
+                         lift the offer by at most 20% of our value, never above the
+                         ask. cap_only: the offer is never above the asking price and
+                         an ask at or below our value is paid in full; a high ask
+                         never lifts it. Whichever is not live is stored as the
+                         shadow offer.
     AUTO_OFFER_MAX_KES   the largest offer the engine may show on its own
                          (default 40000; other markets convert it at their rate)
 

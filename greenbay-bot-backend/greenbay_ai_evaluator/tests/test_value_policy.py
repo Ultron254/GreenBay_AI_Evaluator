@@ -493,8 +493,9 @@ class TestAskingPrice:
         assert (b.offer, b.offer_cap_only, b.offer_blend) == (23500, 19500, 23500)
         assert a.ceiling == b.ceiling == 23500   # min(1.20 x value, ask), rounded
 
-    def test_unknown_mode_is_cap_only(self):
-        assert price_item("refrigerator", 46750, 0.5, "B", asking=37000, asking_mode="banana").asking_mode == "cap_only"
+    def test_unknown_mode_is_the_default(self):
+        assert vp.DEFAULT_ASKING_MODE == "blend"
+        assert price_item("refrigerator", 46750, 0.5, "B", asking=37000, asking_mode="banana").asking_mode == "blend"
 
 
 class TestNewPriceCeiling:

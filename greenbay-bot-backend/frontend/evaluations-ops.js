@@ -67,6 +67,15 @@
         new_price_uncertain: 'Price sources differ', age_over_limit: 'Over 5 years old', category_without_evidence: 'No purchase history for this kind of item', premium_item: 'Dearer than anything we have bought', functional_fault: 'Fault reported',
         poor_photos: 'Poor photos', ask_under_half_value: 'Asking under half our value', auto_offer_limit: 'Over the auto-offer limit',
     };
+    // The shadow offer is the figure of the asking-price rule that was NOT
+    // live for that evaluation (services/outcome_service.py). Blend is live
+    // since 30 Nov 2026, so new rows hold the cap-only figure; rows from before
+    // then carry no "holds" and hold the blend.
+    const SHADOW_HOLDS = {
+        cap_only: 'asking price as a cap only',
+        blend: 'asking price may lift the offer by up to 20%',
+    };
+    const shadowLabel = (holds) => `Shadow offer (${SHADOW_HOLDS[holds] || SHADOW_HOLDS.blend})`;
     let markets = [];
 
     /* ---------------- plumbing ---------------- */
@@ -267,7 +276,7 @@
             </div>
             <dl class="o-kv">
                 <dt>Customer saw</dt><dd>${v.offer_shown != null ? esc(money(v.offer_shown, cur)) : 'No figure. Sent to a person.'}</dd>
-                <dt>Shadow offer</dt><dd>${esc(money(v.shadow_offer, cur))} <span class="o-item-sub">(never shown to the customer)</span></dd>
+                <dt>${esc(shadowLabel(((d.snapshot || {}).shadow || {}).holds))}</dt><dd>${esc(money(v.shadow_offer, cur))} <span class="o-item-sub">(never shown to the customer)</span></dd>
                 <dt>New price</dt><dd>${esc(money(v.new_price, cur))}</dd>
                 <dt>Item</dt><dd>${esc([v.age_years != null ? v.age_years + ' years old' : '', v.condition_grade ? 'grade ' + v.condition_grade : '', v.size || ''].filter(Boolean).join(', '))}</dd>
                 <dt>Confidence</dt><dd>${v.confidence != null ? Math.round(v.confidence) : ''}</dd>
@@ -432,6 +441,16 @@
             <th class="num">Shadow offer</th><th class="num">Shadow as % of it</th><th>Closer</th></tr></thead><tbody>${body}</tbody></table></div>`;
     }
 
+    /** One plain line saying which figure the shadow column holds. */
+    function shadowNote(s) {
+        const live = s.live_asking_price_mode === 'cap_only' ? 'cap_only' : 'blend';
+        const holds = s.holds || (live === 'blend' ? 'cap_only' : 'blend');
+        const rows = s.rows_by_live_mode || {};
+        const older = rows[holds] || 0;   // rows made while the other rule was live
+        const now = `The engine offer uses the rule that is live: ${SHADOW_HOLDS[live]}. The shadow offer is the other rule: ${SHADOW_HOLDS[holds]}.`;
+        return older ? `${now} ${older} ${older === 1 ? 'evaluation' : 'evaluations'} in this period ${older === 1 ? 'was' : 'were'} priced before the rules were swapped, so there the two columns are the other way round.` : now;
+    }
+
     async function loadSummary() {
         const el = $('#eSummary');
         el.innerHTML = '<p class="o-lede">Loading…</p>';
@@ -456,6 +475,7 @@
                     <div class="o-stat"><b>${c.no_response + c.undecided}</b><span>No decision</span></div>
                 </div>
                 <p class="o-item-sub">Median figures in ${esc(cur)}. 100% means the offer matched. Below 100% the offer was lower.</p>
+                <p class="o-item-sub">${esc(shadowNote(d.shadow || {}))}</p>
                 ${versusTable('Against the team price', all.concat(d.by_category.map(r => Object.assign({ label: cat(r.category) }, r))), 'label', x => x, 'team_price', 'Team price', cur)}
                 ${versusTable('Against the price paid', all.concat(d.by_category.map(r => Object.assign({ label: cat(r.category) }, r))), 'label', x => x, 'purchase_price', 'Price paid', cur)}
                 ${versusTable('Week by week, against the team price', d.by_week, 'week_start', week, 'team_price', 'Team price', cur)}

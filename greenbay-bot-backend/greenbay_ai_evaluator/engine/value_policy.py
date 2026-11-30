@@ -190,7 +190,11 @@ VARIANT_MIXUP_BEYOND: float = 1.60  # more than 60% apart: two different variant
 OUTLIER_FROM_MEDIAN: float = 1.60   # three or more: drop anything this far from the log median
 
 ASKING_MODES: tuple[str, ...] = ("cap_only", "blend")
-DEFAULT_ASKING_MODE = "cap_only"
+# Owner's decision of 30 Nov 2026: the full asking-price rule is live. An asking
+# price above our value may lift the offer by at most 20% of our value, and the
+# offer is never above the ask. "cap_only" (the ask can only hold the offer down)
+# is now the figure recorded beside each evaluation for comparison.
+DEFAULT_ASKING_MODE = "blend"
 
 _CATEGORY_ALIASES: dict[str, str] = {
     "tv": "tv_monitor", "television": "tv_monitor", "monitor": "tv_monitor",
@@ -735,8 +739,8 @@ def greenbay_offer(category, new_price, age_years, grade="B", asking=None, prese
     """The reference function of the research (pricing_policy_reference.py), on the same
     code the engine runs. Returns a dict with the offer and how it was reached.
 
-    Its default is the research's full asking-price rule ("blend"); the live engine
-    starts on "cap_only" and stores the blend as the shadow offer.
+    Its default is the research's full asking-price rule ("blend"), which is also
+    the live engine's default since 30 Nov 2026.
     """
     p = PRESETS[preset_name(preset)]
     if grade == "D" or functional_fault:
