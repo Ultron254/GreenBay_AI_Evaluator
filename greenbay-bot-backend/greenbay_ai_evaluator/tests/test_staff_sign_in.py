@@ -778,6 +778,32 @@ class TestPagesAndPolicy:
         assert "Authorised" in text and "No redirect URI" in text
         assert EM_DASH not in text[text.index("Staff sign-in with Google"):text.index("GOOGLE_OAUTH_CLIENT_ID=\n")]
 
+    def test_the_deploy_check_reports_sign_in_and_keeps_using_the_key(self, client, monkeypatch):
+        import importlib.util
+
+        path = BACKEND / "scripts" / "e2e_check.py"
+        spec = importlib.util.spec_from_file_location("e2e_check_staff_under_test", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        class _Requests:
+            @staticmethod
+            def get(url, headers=None, timeout=None, allow_redirects=True):
+                return client.get(url.replace(mod.BASE, ""), headers=headers or {})
+
+        monkeypatch.setattr(mod, "requests", _Requests)
+        mod.results.clear()
+        mod.staff_sign_in()
+        assert [ok for ok, _ in mod.results] == [True, True, True, True], mod.results
+        assert any("Google sign-in is ON for greenbay.market" in label for _, label in mod.results)
+        monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "")
+        mod.results.clear()
+        mod.staff_sign_in()
+        assert all(ok for ok, _ in mod.results)
+        assert any("OFF, the staff pages ask for the admin key" in label for _, label in mod.results)
+        src = path.read_text(encoding="utf-8")
+        assert '"X-Admin-Key": KEY' in src and "staff/session" not in src   # it never signs in
+
     def test_the_routes_are_mounted_before_the_session_wildcard(self):
         src = (BACKEND / "app" / "main.py").read_text(encoding="utf-8")
         assert src.index("include_router(staff_router") < src.index("include_router(evaluator_router")

@@ -18,7 +18,9 @@ http://localhost:9100, so it exercises the real stack:
      the email transport actually used (SMTP or SES), and the database;
   6. one ZZSMOKE Mika partner swap, end to end: pages, short links, a credit
      offer, accept, check, issue, part redeem, settlement, and Pulse's read
-     routes hiding it (see partner_swap).
+     routes hiding it (see partner_swap);
+  7. staff sign-in: the config route answers, says whether Google sign-in is
+     on, and a request with no session and no key opens no staff route.
 
 The email itself is confirmed by the deploy step, which greps the container
 log for the "Email: sent" line the lead email writes for these evaluations.
@@ -328,9 +330,31 @@ def partner_swap() -> None:
         check(False, f"partner ops steps ({type(e).__name__})")
 
 
+def staff_sign_in() -> None:
+    """Staff sign in with Google. The deploy cannot sign in as a person, so it
+    checks what it can: the public config route, and that nothing is open to a
+    caller with neither a session nor a key. This check keeps using the key."""
+    try:
+        r = requests.get(f"{BASE}/tradein/staff/config", timeout=20)
+        if check(r.status_code == 200, f"staff sign-in config answered (HTTP {r.status_code})"):
+            cfg = r.json()
+            on = bool(cfg.get("google_sign_in"))
+            check(on == bool(cfg.get("google_client_id")),
+                  "staff sign-in: Google sign-in is " + ("ON for " + ", ".join(cfg.get("domains") or [])
+                                                         if on else "OFF, the staff pages ask for the admin key"))
+        r = requests.get(f"{BASE}/tradein/staff/me", timeout=20)
+        check(r.status_code == 401, f"staff sign-in: nobody is signed in without a session (HTTP {r.status_code})")
+        r = requests.get(f"{BASE}/tradein/admin/outcomes/queue", timeout=20)
+        check(r.status_code in (403, 503),
+              f"staff routes are closed without a session or a key (HTTP {r.status_code})")
+    except Exception as e:  # noqa: BLE001
+        check(False, f"staff sign-in check ({type(e).__name__})")
+
+
 def main() -> int:
     print("=== End-to-end check ===", flush=True)
     portals()
+    staff_sign_in()
     label_read()
     partner_swap()
     refs: dict[str, str] = {}
