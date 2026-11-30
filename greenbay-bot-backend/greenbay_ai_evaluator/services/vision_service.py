@@ -7,14 +7,15 @@ Uses Anthropic's Claude models for computer vision analysis of appliance photos:
 - Safety hazard detection
 - Photo quality assessment
 
-Primary model: claude-sonnet-5-5
-Fallback model: claude-sonnet-4-5-20250929
+Primary model: claude-opus-5-5
+Fallback model: claude-sonnet-5-5
 """
 
 from __future__ import annotations
 
 import base64
 import json
+import time
 from typing import Any
 
 from loguru import logger
@@ -76,6 +77,74 @@ Return ONLY valid JSON with this schema:
 }"""
 
 
+PRIMARY_MODEL = "claude-opus-5-5"
+FALLBACK_MODEL = "claude-sonnet-5-5"
+
+# Current Claude models think before they answer, and that thinking counts
+# toward max_tokens even though its text is not returned. 1024 was sized for a
+# model that did not think: it cut the JSON off mid-object.
+_ANALYSIS_MAX_TOKENS = 8000
+_LABEL_MAX_TOKENS = 4000
+_PRIMARY_TIMEOUT_S = 75.0
+_FALLBACK_TIMEOUT_S = 40.0
+
+
+def response_text(response: Any) -> str:
+    """The answer text of a Messages response, read by block type.
+
+    A response can begin with one or more thinking blocks (empty under the
+    default display), so ``response.content[0].text`` is not the answer and may
+    not exist. A safety decline arrives as HTTP 200 with stop_reason "refusal"
+    and no usable content; a reply cut off by max_tokens is not valid JSON.
+    Both raise, so the caller moves to the next model instead of parsing junk.
+    """
+    stop = getattr(response, "stop_reason", None)
+    if stop == "refusal":
+        raise RuntimeError("the model declined the request (stop_reason=refusal)")
+    parts: list[str] = []
+    for block in getattr(response, "content", None) or []:
+        kind = getattr(block, "type", None)
+        text = getattr(block, "text", None)
+        if text and kind in (None, "text"):
+            parts.append(text)
+    if not parts:
+        raise RuntimeError(f"the model returned no text (stop_reason={stop})")
+    if stop == "max_tokens":
+        raise RuntimeError("the reply was cut off at max_tokens")
+    return "".join(parts)
+
+
+def parse_json_reply(text: str) -> dict[str, Any]:
+    """The JSON object in a model reply, with or without a code fence or prose."""
+    body = text
+    if "```json" in body:
+        body = body.split("```json", 1)[1].split("```", 1)[0]
+    elif "```" in body:
+        body = body.split("```", 1)[1].split("```", 1)[0]
+    body = body.strip()
+    try:
+        result = json.loads(body)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            raise
+        result = json.loads(text[start:end + 1])
+    if not isinstance(result, dict):
+        raise ValueError("the model reply is not a JSON object")
+    return result
+
+
+def _configured_models() -> tuple[str, str]:
+    """(primary, fallback) from settings, so one place names the models."""
+    try:
+        from app.config import get_settings
+        s = get_settings()
+        return (s.anthropic_primary_model or PRIMARY_MODEL,
+                s.anthropic_fallback_model or FALLBACK_MODEL)
+    except Exception:  # noqa: BLE001, settings unavailable in some tools and tests
+        return PRIMARY_MODEL, FALLBACK_MODEL
+
+
 async def analyze_images(
     images_base64: list[str],
     category: str | None = None,
@@ -83,8 +152,8 @@ async def analyze_images(
     model_hint: str | None = None,
     age_years: float | None = None,
     api_key: str | None = None,
-    primary_model: str = "claude-sonnet-5-5",
-    fallback_model: str = "claude-sonnet-4-5-20250929",
+    primary_model: str | None = None,
+    fallback_model: str | None = None,
 ) -> dict[str, Any]:
     """
     Analyze appliance photos using Claude vision.
@@ -96,8 +165,8 @@ async def analyze_images(
         model_hint: Optional model hint from seller
         age_years: Customer-reported age of the product in years
         api_key: Anthropic API key
-        primary_model: Primary Claude model to use
-        fallback_model: Fallback model if primary fails
+        primary_model: Primary Claude model (default: the configured one)
+        fallback_model: Fallback model if the primary fails (default: the configured one)
 
     Returns:
         Structured analysis dict.
@@ -155,36 +224,46 @@ async def analyze_images(
 
     content.append({"type": "text", "text": prompt})
 
-    # Try primary, then fallback
+    # Try primary, then fallback. The evaluate route passes no models, so the
+    # configured ones (ANTHROPIC_PRIMARY_MODEL / ANTHROPIC_FALLBACK_MODEL) are
+    # resolved here; before this, that route ignored the settings entirely.
+    configured_primary, configured_fallback = _configured_models()
+    primary_model = primary_model or configured_primary
+    fallback_model = fallback_model or configured_fallback
     last_error: Exception | None = None
-    for model in [primary_model, fallback_model]:
+    for attempt, model in enumerate(dict.fromkeys([primary_model, fallback_model])):
+        started = time.monotonic()
         try:
-            client = anthropic.Anthropic(api_key=api_key)
+            # The route gives vision 120 s in total (and nginx cuts the request
+            # at 120 s), while the SDK's own default is 10 minutes with two
+            # retries. Bound each model so a slow primary still leaves the
+            # fallback time to answer.
+            client = anthropic.Anthropic(
+                api_key=api_key,
+                timeout=_PRIMARY_TIMEOUT_S if attempt == 0 else _FALLBACK_TIMEOUT_S,
+                max_retries=0,
+            )
             response = client.messages.create(
                 model=model,
-                # Latency here is token generation, not upload: the same photo
-                # at 70 KB took 33.5s and at 292 KB took 35s. The schema fits
-                # well inside 1024; the spare budget was being spent on prose.
-                max_tokens=1024,
+                max_tokens=_ANALYSIS_MAX_TOKENS,
+                # Effort is the control for how long the model thinks, and so
+                # for latency. Opus 5.5 defaults to medium and Sonnet 5.5 to
+                # high; name it so both models grade at the same depth.
+                output_config={"effort": "medium"},
                 system=VISION_SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": content}],
             )
-
-            # Extract JSON from response
-            text = response.content[0].text
-            # Try to parse JSON (may be wrapped in ```json ... ```)
-            if "```json" in text:
-                text = text.split("```json")[1].split("```")[0]
-            elif "```" in text:
-                text = text.split("```")[1].split("```")[0]
-
-            result = json.loads(text.strip())
-            logger.info(f"Vision analysis complete via {model}")
+            result = parse_json_reply(response_text(response))
+            logger.info(
+                f"Vision analysis complete via {model} in {time.monotonic() - started:.1f}s"
+            )
             return result
 
         except Exception as e:
             last_error = e
-            logger.warning(f"Vision analysis failed with {model}: {e}")
+            logger.warning(
+                f"Vision analysis failed with {model} after {time.monotonic() - started:.1f}s: {e}"
+            )
 
     logger.error("Both primary and fallback vision models failed")
     raise VisionUnavailableError(
@@ -227,7 +306,8 @@ def analyze_model_label(
     category: str = "",
     brand: str = "",
     api_key: str | None = None,
-    model: str = "claude-sonnet-4-5-20250929",
+    model: str | None = None,
+    fallback_model: str | None = None,
 ) -> dict[str, Any]:
     """
     Analyze a model label photo to extract and verify the model number.
@@ -275,36 +355,44 @@ def analyze_model_label(
             category=category or "not provided",
         )
 
-        client = anthropic.Anthropic(api_key=api_key)
-        response = client.messages.create(
-            model=model,
-            max_tokens=1024,
-            messages=[{
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": media_type,
-                            "data": img_b64,
-                        },
-                    },
-                    {"type": "text", "text": prompt},
-                ],
-            }],
-        )
-
-        # Parse response
-        text = response.content[0].text
-        if "```json" in text:
-            text = text.split("```json")[1].split("```")[0]
-        elif "```" in text:
-            text = text.split("```")[1].split("```")[0]
-
-        result = json.loads(text.strip())
-        logger.info(f"Model label analysis complete: {result.get('model_number')}")
-        return result
+        # The same primary-then-fallback chain as analyze_images. This used to
+        # name one dated model directly, so its retirement would have stopped
+        # every label read while the health check stayed green.
+        configured_primary, configured_fallback = _configured_models()
+        chain = [model or configured_primary, fallback_model or configured_fallback]
+        client = anthropic.Anthropic(api_key=api_key, timeout=45.0, max_retries=0)
+        last_error: Exception | None = None
+        for candidate in dict.fromkeys(chain):
+            try:
+                response = client.messages.create(
+                    model=candidate,
+                    max_tokens=_LABEL_MAX_TOKENS,
+                    # Reading a label is transcription, not judgement.
+                    output_config={"effort": "low"},
+                    messages=[{
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": media_type,
+                                    "data": img_b64,
+                                },
+                            },
+                            {"type": "text", "text": prompt},
+                        ],
+                    }],
+                )
+                result = parse_json_reply(response_text(response))
+                logger.info(
+                    f"Model label analysis complete via {candidate}: {result.get('model_number')}"
+                )
+                return result
+            except Exception as e:  # noqa: BLE001, try the next model
+                last_error = e
+                logger.warning(f"Model label analysis failed with {candidate}: {e}")
+        raise RuntimeError(f"every label model failed: {last_error}")
 
     except Exception as e:
         logger.warning(f"Model label analysis failed: {e}")

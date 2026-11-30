@@ -151,6 +151,42 @@ def services() -> None:
         check(False, f"service probes: {type(e).__name__}")
 
 
+def label_read() -> None:
+    """Read a drawn model label through the real Claude path.
+
+    The smoke evaluations carry no photos, so until this check nothing in a
+    deploy exercised image reading: a retired model or a reply the code could
+    not parse would have shipped green.
+    """
+    expected = "RT22HAR4DSA"
+    try:
+        import base64
+        import io
+        import time
+
+        from PIL import Image, ImageDraw
+
+        small = Image.new("RGB", (220, 60), "white")
+        draw = ImageDraw.Draw(small)
+        draw.text((8, 6), "SAMSUNG", fill="black")
+        draw.text((8, 22), f"MODEL: {expected}", fill="black")
+        draw.text((8, 38), "220-240V 50Hz", fill="black")
+        label = small.resize((1100, 300), Image.LANCZOS)
+        buf = io.BytesIO()
+        label.save(buf, format="JPEG", quality=90)
+        data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        started = time.monotonic()
+        r = requests.post(f"{BASE}/tradein/model-lookup",
+                          json={"image_data": data_url, "typed_model": "", "category": "refrigerator", "brand": ""},
+                          timeout=120)
+        took = time.monotonic() - started
+        found = str((r.json() or {}).get("model_number") or "") if r.status_code == 200 else ""
+        check(r.status_code == 200 and expected in found.upper().replace(" ", ""),
+              f"label photo read by Claude: model {found or 'NOT READ'} in {took:.0f}s (HTTP {r.status_code})")
+    except Exception as e:
+        check(False, f"label photo read ({type(e).__name__}: {e})")
+
+
 def partner_swap() -> None:
     """One ZZSMOKE Mika swap through the whole partner flow on the live stack:
     pages, a short link, a priced evaluation with a credit offer, accept with a
@@ -236,6 +272,7 @@ def partner_swap() -> None:
 def main() -> int:
     print("=== End-to-end check ===", flush=True)
     portals()
+    label_read()
     partner_swap()
     refs: dict[str, str] = {}
     for country in MARKETS:

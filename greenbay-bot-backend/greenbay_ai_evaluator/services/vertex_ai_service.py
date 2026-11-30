@@ -106,14 +106,27 @@ def _get_access_token() -> str:
         return _cached_token
 
 
-def _build_endpoint() -> str:
+def vertex_endpoint(model: str | None = None) -> str:
+    """generateContent URL for *model* (default: the configured one).
+
+    The "global" location has no regional host: it is served from
+    aiplatform.googleapis.com itself. Google publishes its newer Gemini models
+    there first (on this project gemini-3.5 and 3.8 answer only from global),
+    so a region-prefixed host would 404 on exactly the models we want.
+    """
     from app.config import get_settings
     s = get_settings()
+    region = (s.google_vertex_region or "global").strip()
+    host = "aiplatform.googleapis.com" if region == "global" else f"{region}-aiplatform.googleapis.com"
     return (
-        f"https://{s.google_vertex_region}-aiplatform.googleapis.com/v1/"
-        f"projects/{s.google_vertex_project}/locations/{s.google_vertex_region}/"
-        f"publishers/google/models/{s.google_vertex_model}:generateContent"
+        f"https://{host}/v1/"
+        f"projects/{s.google_vertex_project}/locations/{region}/"
+        f"publishers/google/models/{model or s.google_vertex_model}:generateContent"
     )
+
+
+def _build_endpoint() -> str:
+    return vertex_endpoint()
 
 
 # ---------------------------------------------------------------------------

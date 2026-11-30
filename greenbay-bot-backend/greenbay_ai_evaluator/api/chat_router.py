@@ -19,7 +19,7 @@ from loguru import logger
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
-from greenbay_ai_evaluator.services.vision_service import analyze_images
+from greenbay_ai_evaluator.services.vision_service import analyze_images, response_text
 
 chat_router = APIRouter()
 
@@ -264,13 +264,16 @@ Key rules:
 
     client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
     response = client.messages.create(
-        model=settings.anthropic_fallback_model,  # Use Sonnet for speed
-        max_tokens=200,
+        model=settings.anthropic_fallback_model,  # the Sonnet, for speed
+        # Thinking counts toward max_tokens, so 200 could be spent before a
+        # single word of the reply; low effort keeps the chat quick.
+        max_tokens=2000,
+        output_config={"effort": "low"},
         system=system_prompt,
         messages=[{"role": "user", "content": user_content}],
     )
 
-    reply = response.content[0].text.strip()
+    reply = response_text(response).strip()
     # Clean up any markdown that slipped through
     reply = reply.replace("**", "").replace("##", "").replace("- ", "")
     return reply

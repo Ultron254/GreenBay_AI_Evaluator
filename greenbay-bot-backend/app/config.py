@@ -24,8 +24,8 @@ class Settings(BaseSettings):
     # Dated model IDs get retired. claude-opus-4-20250514 / claude-sonnet-4-20250514
     # both started returning 404 and took vision down completely; prefer the
     # rolling aliases and override per-environment via the .env.
-    anthropic_primary_model: str = Field(default="claude-sonnet-5-5", env="ANTHROPIC_PRIMARY_MODEL")
-    anthropic_fallback_model: str = Field(default="claude-sonnet-4-5-20250929", env="ANTHROPIC_FALLBACK_MODEL")
+    anthropic_primary_model: str = Field(default="claude-opus-5-5", env="ANTHROPIC_PRIMARY_MODEL")
+    anthropic_fallback_model: str = Field(default="claude-sonnet-5-5", env="ANTHROPIC_FALLBACK_MODEL")
     
     # Flowcart (WhatsApp Integration) Configuration
     flowcart_webhook_secret: Optional[str] = Field(default=None, env="FLOWCART_WEBHOOK_SECRET", repr=False)
@@ -143,9 +143,11 @@ class Settings(BaseSettings):
     # Google Vertex AI Configuration (secondary evaluation via Gemini)
     google_vertex_credentials_file: str = Field(default="", env="GOOGLE_VERTEX_CREDENTIALS_FILE")
     google_vertex_project: str = Field(default="greenbay-ai-evaluator", env="GOOGLE_VERTEX_PROJECT")
-    google_vertex_region: str = Field(default="us-central1", env="GOOGLE_VERTEX_REGION")
+    # "global" is where Google serves its current Gemini models; on this
+    # project gemini-3.5 and 3.8 do not answer from us-central1 at all.
+    google_vertex_region: str = Field(default="global", env="GOOGLE_VERTEX_REGION")
     google_vertex_model: str = Field(
-        default="gemini-2.5-flash",
+        default="gemini-3.8-flash",
         env="GOOGLE_VERTEX_MODEL",
     )
 
