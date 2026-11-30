@@ -299,3 +299,5 @@ class SalesStockReference(Base):
 # Partner trade-in tables live in their own module; importing it here
 # registers them wherever the evaluator models are loaded (init_db, tests).
 from greenbay_ai_evaluator.models import partner_models  # noqa: E402,F401
+# Listing requests ("List it on GreenBay at my price"), registered the same way.
+from greenbay_ai_evaluator.models import listing_models  # noqa: E402,F401

@@ -397,6 +397,11 @@ def create_app() -> FastAPI:
     app.include_router(partner_api_router, prefix="/tradein", tags=["Partner Trade-In"])
     app.include_router(partner_page_router, tags=["Partner Trade-In"])
     register_partner_pages(app)
+    # Listing requests ("List it on GreenBay at my price"): the customer's
+    # form and the staff check-in routes. Before the evaluator router so its
+    # /{session_id} wildcard never sees them.
+    from greenbay_ai_evaluator.api.listing_router import listing_router
+    app.include_router(listing_router, prefix="/tradein", tags=["Listing Requests"])
     app.include_router(evaluator_router, prefix="/tradein", tags=["Trade-In Evaluator"])
     app.include_router(chat_router, prefix="/tradein", tags=["Trade-In Chat"])
     
