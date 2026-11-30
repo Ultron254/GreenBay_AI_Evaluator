@@ -689,6 +689,16 @@
                                     <input type="text" class="form-input" id="brandCustom" hidden maxlength="100"
                                         placeholder="Type the brand" oninput="handleCustomBrand(this.value)">
                                 </div>
+                                <div class="form-group brand-fallback" id="sizeFallback" hidden>
+                                    <label class="form-label" for="sizeSelect"><span id="sizeLabel">Size</span>
+                                        <span class="step-optional-badge">Helps us price it</span></label>
+                                    <select class="form-input form-select" id="sizeSelect" onchange="selectSize(this.value)"></select>
+                                    <label class="form-label" for="modelTyped" style="margin-top:12px">Model number
+                                        <span class="step-optional-badge">If you know it</span></label>
+                                    <input type="text" class="form-input" id="modelTyped" maxlength="60" autocomplete="off"
+                                        autocapitalize="characters" placeholder="For example RT22HAR4DSA"
+                                        oninput="handleTypedModel(this.value)">
+                                </div>
                             </div>
 
                             <div class="photo-upload-zone" id="photoUploadZone">
@@ -873,7 +883,7 @@
             }
         } catch(e) { localStorage.removeItem('gb_eval_state'); }
     </script>
-    <script src="app.js?v=20261130"></script>
+    <script src="app.js?v=20261130b"></script>
     <script>
         // Initialize Lucide icons
         lucide.createIcons();

@@ -601,6 +601,7 @@ function isStepValid(step) {
 function refreshNext() {
     const nextBtn = document.getElementById('nextBtn');
     if (nextBtn) nextBtn.disabled = !isStepValid(state.currentStep);
+    refreshSizeQuestion();
 }
 
 function nextStep() {
@@ -751,6 +752,64 @@ function selectCategoryFromLanding(cat) {
     selectCategory(cat);
     const sel = document.getElementById('categorySelect');
     if (sel) sel.value = cat;
+}
+
+/* ============================================================
+ SIZE AND MODEL (step 2): asked only when the label gave no model
+ ============================================================ */
+const SIZE_OPTIONS = {
+    tv_monitor: { label: 'Screen size', unit: 'inch', options: [
+        [24, '24 inch or smaller'], [32, '32 inch'], [40, '40 inch'], [43, '43 inch'],
+        [50, '50 inch'], [55, '55 inch'], [65, '65 inch'], [75, '75 inch or larger'],
+    ] },
+    refrigerator: { label: 'Fridge size', unit: 'litre', options: [
+        [100, 'Small, single door (under 150 litres)'],
+        [220, 'Medium, double door (150 to 300 litres)'],
+        [380, 'Large (300 to 500 litres)'],
+        [600, 'Side by side or French door (over 500 litres)'],
+    ] },
+    washing_machine: { label: 'Load size', unit: 'kg', options: [
+        [6, '6 kg or less'], [7, '7 kg'], [8, '8 kg'], [9, '9 kg'], [10, '10 kg'], [12, '12 kg or more'],
+    ] },
+};
+
+/** Show the size and model questions when the label did not give a model. */
+function refreshSizeQuestion() {
+    const box = document.getElementById('sizeFallback');
+    const sel = document.getElementById('sizeSelect');
+    if (!box || !sel) return;
+    const a = state.answers;
+    const cfg = SIZE_OPTIONS[a.category];
+    const labelTried = a.plateRead === 'done' || a.plateRead === 'failed' || a.brandSource === 'manual';
+    const typed = a.modelSource === 'typed';
+    const need = !!cfg && labelTried && (!a.model || typed);
+    box.hidden = !need;
+    if (!need) return;
+    if (sel.dataset.category !== a.category) {
+        sel.dataset.category = a.category;
+        sel.innerHTML = '<option value="">Choose the size</option>'
+            + cfg.options.map(([v, text]) => `<option value="${v}">${escapeHtml(text)}</option>`).join('')
+            + '<option value="">Not sure</option>';
+        const lbl = document.getElementById('sizeLabel');
+        if (lbl) lbl.textContent = cfg.label;
+        if (a.sizeCategory !== a.category) { a.sizeValue = null; a.sizeCategory = a.category; }
+    }
+    sel.value = a.sizeValue ? String(a.sizeValue) : '';
+    const typedBox = document.getElementById('modelTyped');
+    if (typedBox && document.activeElement !== typedBox) typedBox.value = typed ? (a.model || '') : '';
+}
+
+function selectSize(value) {
+    const n = Number(value);
+    state.answers.sizeValue = Number.isFinite(n) && n > 0 ? n : null;
+    state.answers.sizeCategory = state.answers.category;
+    saveState();
+}
+
+function handleTypedModel(value) {
+    state.answers.model = sanitiseText(String(value || '').trim()).slice(0, 60) || '';
+    state.answers.modelSource = state.answers.model ? 'typed' : null;
+    saveState();
 }
 
 /* ============================================================
@@ -948,6 +1007,7 @@ async function lookupModelFromPhoto(dataUrl) {
     // A brand picked by hand stays; a brand read off an earlier photo is re-read.
     if (a.brandSource !== 'manual') { a.brand = null; a.brandSource = null; }
     a.model = '';
+    a.modelSource = null;
     a.plateRead = 'reading';
     setPlateStatus('reading', '<span class="spinner-dot"></span> Reading your label…');
     refreshNext();
@@ -981,7 +1041,7 @@ async function lookupModelFromPhoto(dataUrl) {
     const ocrBrand = sanitiseText((result && result.brand) || '').trim();
     const ocrModel = sanitiseText((result && result.model_number) || '').trim();
     const model = ocrModel;
-    if (ocrModel) state.answers.model = ocrModel;
+    if (ocrModel) { state.answers.model = ocrModel; state.answers.modelSource = 'label'; }
     if (GB_PARTNER) {
         a.partnerBrandMismatch = (ocrBrand && !partnerBrandOk(ocrBrand)) ? ocrBrand : null;
         a.plateRead = result ? 'done' : 'failed';
@@ -1492,9 +1552,11 @@ async function callEvaluationAPI() {
         retail_price: defaultRetail[a.category] || 35000,
         retail_price_source: 'category_default',
         country: MARKET.code,
-        // Size is no longer asked; the backend reads it from the label/photos.
-        size_value: null,
-        size_unit: null,
+        // Asked only when the label gave no model (see SIZE_OPTIONS). Without
+        // a model or a size the price lookup finds nothing and a category
+        // guess stands in for the new price.
+        size_value: a.sizeValue || null,
+        size_unit: a.sizeValue ? ((SIZE_OPTIONS[a.category] || {}).unit || null) : null,
         // Campaign attribution captured on first load (see ANALYTICS above);
         // stored on the evaluation record and mirrored to Airtable.
         attribution: {
