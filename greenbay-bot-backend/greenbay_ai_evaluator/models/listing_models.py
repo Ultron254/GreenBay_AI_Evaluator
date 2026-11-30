@@ -5,6 +5,10 @@
                       The item stays with them until it sells; GreenBay keeps
                       a commission (5%) only when it does, and checks in each
                       week to confirm the item is still available.
+  - listing_digest_runs  (v6.6, migration v660_listing_digest) One row per ISO
+                      week and market for which the Monday check-in email to
+                      the vendor managers has been claimed, so it goes out
+                      once a week whatever restarts in between.
 
 valuation_session_id is a plain indexed column, not a foreign key (the same
 choice as partner_credits), so the table can be tested on its own and a purge
@@ -13,7 +17,9 @@ of test evaluations never cascades into it.
 
 import uuid
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, Float, Index, Integer, String, Text
+from sqlalchemy import (
+    JSON, Boolean, Column, DateTime, Float, Index, Integer, String, Text, UniqueConstraint,
+)
 from sqlalchemy.sql import func
 
 from app.database.db import Base
@@ -76,4 +82,23 @@ class ListingRequest(Base):
 
     __table_args__ = (
         Index("ix_listing_requests_status_due", "status", "next_checkin_due"),
+    )
+
+
+class ListingDigestRun(Base):
+    """The weekly check-in email, claimed once per ISO week and market
+    (services/listing_digest_service.py). The unique pair is the guard."""
+
+    __tablename__ = "listing_digest_runs"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    week = Column(String(10), nullable=False)        # ISO week in Nairobi, e.g. "2026-W49"
+    country = Column(String(10), nullable=False)
+    listings = Column(Integer, nullable=False, default=0)     # how many were due that week
+    recipients = Column(Integer, nullable=False, default=0)
+    sent = Column(Boolean, nullable=False, default=False)     # False: nothing was due, or nobody to send to
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("week", "country", name="uq_listing_digest_runs_week_country"),
     )

@@ -57,3 +57,20 @@
   .e-table td { border-bottom: 1px solid var(--g-line); padding: 8px 10px; }
   .e-two { grid-template-columns: 1fr; }
 }
+
+/* Listings tab: weekly check-ins on items listed at the customer's price. */
+.l-item { gap: 12px; }
+@media (min-width: 900px) { .l-item { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); } }
+.l-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.l-due { font-weight: 600; }
+.l-due.late { color: var(--g-amber); }
+.o-badge.l-late { background: var(--g-amber-soft); border-color: #EBCF9C; color: #6B4100; }
+.o-badge.l-open { background: var(--g-green-soft); border-color: #BFDDC6; color: var(--g-green-dk); }
+.o-badge.l-closed { background: #E7EEF5; border-color: #C8D6E4; color: #234A6D; }
+.l-act { display: grid; gap: 8px; grid-column: 1 / -1; }
+.l-act-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.l-act-row .o-btn { flex: 1 1 150px; min-height: 44px; }
+.l-act input[type=text], .l-act input[type=number] { min-height: 44px; width: 100%; }
+.l-price { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.l-price input { flex: 1 1 160px; min-width: 0; }
+.l-log { margin: 0; padding-left: 18px; color: var(--g-muted); font-size: .85rem; grid-column: 1 / -1; }

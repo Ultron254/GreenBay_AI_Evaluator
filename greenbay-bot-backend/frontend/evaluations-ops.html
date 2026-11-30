@@ -12,7 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
     <!-- The shared ops look (header, tabs, cards, drawer), then this page's own pieces. -->
     <link rel="stylesheet" href="partners-ops.css?v=6">
-    <link rel="stylesheet" href="evaluations-ops.css?v=1">
+    <link rel="stylesheet" href="evaluations-ops.css?v=3">
     <link rel="icon" href="greenbay-logo.png" type="image/png">
 </head>
 
@@ -37,6 +37,7 @@
         </div>
         <nav class="o-tabs" role="tablist" aria-label="Sections">
             <button role="tab" data-tab="queue" aria-selected="true">Queue <span class="o-count" id="cQueue"></span></button>
+            <button role="tab" data-tab="listings" aria-selected="false">Listings <span class="o-count" id="cListings"></span></button>
             <button role="tab" data-tab="summary" aria-selected="false">Engine versus team</button>
         </nav>
     </header>
@@ -88,6 +89,25 @@
             <div id="eQueue"></div>
         </section>
 
+        <section class="o-panel" data-panel="listings" id="pListings" hidden>
+            <h2 class="o-h2">Listings</h2>
+            <p class="o-lede">Items customers asked us to list at their own price. The item stays with the customer, so each listing is due a check-in every 7 days. Call or WhatsApp the customer, confirm the item is still available, unsold and in good condition, then record what you found.</p>
+            <form class="o-filters" id="lFilter">
+                <label class="sr" for="lView">Show</label>
+                <select id="lView">
+                    <option value="due">Due a check-in now</option>
+                    <option value="open">All open listings</option>
+                    <option value="stale">No answer three times</option>
+                    <option value="closed">Sold or withdrawn</option>
+                </select>
+                <label class="sr" for="lCountry">Market</label>
+                <select id="lCountry"><option value="">Every market</option></select>
+                <button class="o-btn o-btn--line" type="submit">Show</button>
+            </form>
+            <div id="lSummary"></div>
+            <div id="lList"></div>
+        </section>
+
         <section class="o-panel" data-panel="summary" id="pSummary" hidden>
             <h2 class="o-h2">Engine versus team</h2>
             <p class="o-lede">How close the engine's offer is to the price the team gave and to the price GreenBay paid. The shadow offer is the same item priced with the other asking-price rule. It is measured here only and is never shown to a customer.</p>
@@ -115,7 +135,7 @@
     <div class="o-toast" id="oToast" role="status" aria-live="polite" hidden></div>
 
     <script src="staff-auth.js?v=1"></script>
-    <script src="evaluations-ops.js?v=2"></script>
+    <script src="evaluations-ops.js?v=4"></script>
 </body>
 
 </html>

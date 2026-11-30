@@ -12,6 +12,10 @@
  * queue puts a price box on each card and Enter saves it. Everything else
  * (photos, history, inspection, purchase, resale) is one tap further, in the
  * drawer. Amounts always carry the currency the server sent for that row.
+ *
+ * The Listings tab is the weekly check-in on items customers asked us to list
+ * at their own price (/tradein/admin/listing-requests): what is open, what is
+ * due, and one button for each thing a check-in can find.
  */
 (function () {
     'use strict';
@@ -161,7 +165,7 @@
         $$('.o-tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
         $$('.o-panel').forEach(p => { p.hidden = p.dataset.panel !== tab; });
         store.set('gb_eval_ops_tab', tab, true);
-        ({ queue: loadQueue, summary: loadSummary }[tab] || loadQueue)();
+        ({ queue: loadQueue, listings: loadListings, summary: loadSummary }[tab] || loadQueue)();
     }
 
     /* ---------------- queue ---------------- */
@@ -429,6 +433,149 @@
         if (!list || !list.length || markets.length) return;
         markets = list;
         $('#sCountry').innerHTML = markets.map(m => `<option value="${esc(m.country)}">${esc(m.country)} (${esc(m.currency)})</option>`).join('');
+        $('#lCountry').innerHTML = '<option value="">Every market</option>' + markets.map(m => `<option value="${esc(m.country)}">${esc(m.country)} (${esc(m.currency)})</option>`).join('');
+    }
+
+    /* ---------------- listings: the weekly check-in ---------------- */
+    // What a check-in can find: the outcomes the check-in route accepts.
+    // "closes" ends the listing, so those buttons ask for a second tap.
+    const CHECKIN = [
+        { outcome: 'still_available', label: 'Still available' },
+        { outcome: 'no_answer', label: 'No answer' },
+        { outcome: 'price_changed', label: 'Price changed', price: true },
+        { outcome: 'sold_on_greenbay', label: 'Sold on GreenBay', closes: true },
+        { outcome: 'sold_elsewhere', label: 'Sold elsewhere', closes: true },
+        { outcome: 'withdrawn', label: 'Withdrawn', closes: true },
+    ];
+    const CHECKIN_WORDS = {
+        still_available: 'Still available', price_changed: 'Price changed', no_answer: 'No answer',
+        sold_on_greenbay: 'Sold on GreenBay', sold_elsewhere: 'Sold elsewhere', withdrawn: 'Withdrawn',
+    };
+    const LISTING_STATUS = { open: 'Open', stale: 'No answer three times', sold: 'Sold on GreenBay', sold_elsewhere: 'Sold elsewhere', withdrawn: 'Withdrawn' };
+    const CLOSED = ['sold', 'sold_elsewhere', 'withdrawn'];
+
+    function dueText(l) {
+        if (!l.next_checkin_due) return '';
+        if (l.days_overdue > 0) return `Check-in overdue by ${l.days_overdue} ${l.days_overdue === 1 ? 'day' : 'days'}`;
+        return l.due ? 'Check-in due today' : `Next check-in ${when(l.next_checkin_due)}`;
+    }
+
+    function listingCard(l) {
+        const cur = l.currency_code;
+        const open = l.status === 'open' || l.status === 'stale';
+        const last = l.last_checkin_at
+            ? `${CHECKIN_WORDS[l.last_checkin_outcome] || 'Recorded'}, ${when(l.last_checkin_at)}${l.last_checkin_by ? ', by ' + l.last_checkin_by : ''}`
+            : 'No check-in yet';
+        const log = (l.checkin_log || []).slice(-3).reverse().map(c =>
+            `<li>${esc(when(c.at))}: ${esc(CHECKIN_WORDS[c.outcome] || c.outcome)}${c.price != null ? ', ' + esc(money(c.price, cur)) : ''}${c.by ? ', by ' + esc(c.by) : ''}${c.note ? '. ' + esc(c.note) : ''}</li>`).join('');
+        const badge = l.due ? tag('l-late', l.days_overdue > 0 ? 'Overdue' : 'Due')
+            : tag(CLOSED.includes(l.status) ? 'l-closed' : 'l-open', LISTING_STATUS[l.status] || l.status);
+        const ref = esc(l.reference);
+        // Kenyan numbers read as local ones; any other market keeps its country code.
+        const shown = phone(l.contact_phone);
+        const dial = shown.startsWith('0') ? shown : '+' + shown;
+        return `<article class="o-item e-item l-item" data-ref="${ref}" data-cur="${esc(cur)}">
+            <div>
+                <div class="o-item-title">${esc(l.item_summary)}</div>
+                <div class="o-item-sub"><span class="o-mono">${ref}</span> · ${esc(l.country)} · listed ${esc(when(l.created_at))} · ${esc(l.checkin_count || 0)} ${l.checkin_count === 1 ? 'check-in' : 'check-ins'}</div>
+                <div class="o-item-sub">${badge} <span class="l-due${l.due ? ' late' : ''}">${esc(dueText(l))}</span></div>
+                <div class="o-item-sub">${esc(l.contact_name)}${l.contact_phone ? `, <a href="tel:+${esc(l.contact_phone)}">${esc(dial)}</a>` : ''}${l.contact_area ? ', ' + esc(l.contact_area) : ''}</div>
+                <div class="o-item-sub">Last check-in: ${esc(last)}</div>
+            </div>
+            <div class="e-figs l-figs">
+                <div class="e-fig team"><span>Customer's price</span><b>${esc(money(l.customer_price, cur))}</b></div>
+                <div class="e-fig"><span>They receive (${esc(100 - l.commission_pct)}%)</span><b>${esc(money(l.customer_receives, cur))}</b></div>
+            </div>
+            ${open ? `<div class="l-act">
+                <label class="sr" for="ln-${ref}">Note for this check-in</label>
+                <input id="ln-${ref}" type="text" maxlength="1000" placeholder="Note (optional)" data-note autocomplete="off">
+                <div class="l-act-row">${CHECKIN.map(c => `<button class="o-btn${c.closes ? ' o-btn--line' : ''}" type="button" data-outcome="${esc(c.outcome)}">${esc(c.label)}</button>`).join('')}</div>
+                <div class="l-price" data-price-row hidden>
+                    <label class="sr" for="lp-${ref}">New price in ${esc(cur)}</label>
+                    <input id="lp-${ref}" type="number" inputmode="numeric" min="1" step="any" placeholder="New price, ${esc(cur)}" data-new-price autocomplete="off">
+                    <button class="o-btn" type="button" data-save-price>Save the new price</button>
+                </div>
+            </div>` : ''}
+            ${log ? `<ul class="l-log">${log}</ul>` : ''}
+        </article>`;
+    }
+
+    async function checkIn(cardEl, outcome, extra) {
+        const who = actor();
+        if (!who) return;
+        const json = Object.assign({ outcome, staff_name: who }, extra || {});
+        const note = $('[data-note]', cardEl).value.trim();
+        if (note) json.note = note;
+        $$('button', cardEl).forEach(b => { b.disabled = true; });
+        try {
+            const l = await api(`/admin/listing-requests/${encodeURIComponent(cardEl.dataset.ref)}/check-in`, { json });
+            toast(`Saved: ${CHECKIN_WORDS[outcome] || outcome}. ${CLOSED.includes(l.status) ? 'The listing is closed.' : l.status === 'stale' ? 'No answer three times, so it is set aside.' : 'Next check-in ' + when(l.next_checkin_due) + '.'}`);
+            loadListings();
+        } catch (e) {
+            fail(e);
+            $$('button', cardEl).forEach(b => { b.disabled = false; });
+        }
+    }
+
+    function wireListings(root) {
+        $$('[data-outcome]', root).forEach(btn => btn.addEventListener('click', () => {
+            const cardEl = btn.closest('[data-ref]');
+            const spec = CHECKIN.find(c => c.outcome === btn.dataset.outcome);
+            if (spec.price) {
+                const row = $('[data-price-row]', cardEl);
+                row.hidden = false;
+                $('[data-new-price]', row).focus();
+                return;
+            }
+            // A closing outcome needs a second tap on the same button.
+            if (spec.closes && btn.dataset.armed !== '1') {
+                $$('[data-armed]', cardEl).forEach(b => { b.removeAttribute('data-armed'); b.textContent = CHECKIN.find(c => c.outcome === b.dataset.outcome).label; });
+                btn.dataset.armed = '1';
+                btn.textContent = `Tap again to close: ${spec.label}`;
+                return;
+            }
+            checkIn(cardEl, spec.outcome);
+        }));
+        $$('[data-save-price]', root).forEach(btn => btn.addEventListener('click', () => {
+            const cardEl = btn.closest('[data-ref]');
+            const price = num($('[data-new-price]', cardEl).value);
+            if (!price) { toast('Type the new price first.', true); $('[data-new-price]', cardEl).focus(); return; }
+            checkIn(cardEl, 'price_changed', { new_price: price });
+        }));
+    }
+
+    async function loadListings() {
+        const el = $('#lList');
+        const sum = $('#lSummary');
+        el.innerHTML = '<p class="o-lede">Loading…</p>';
+        try {
+            if (!markets.length) setMarkets((await api('/admin/outcomes/queue?view=all&days=1&limit=1')).markets);
+            const view = $('#lView').value;
+            const country = $('#lCountry').value;
+            const q = country ? `&country=${encodeURIComponent(country)}` : '';
+            // The server decides what is due; the open list gives the totals.
+            const [due, open] = await Promise.all([
+                api(`/admin/listing-requests/due?limit=500${q}`),
+                api(`/admin/listing-requests?status=open&limit=500${q}`),
+            ]);
+            let rows = view === 'due' ? due.listing_requests : open.listing_requests;
+            if (view === 'stale') rows = (await api(`/admin/listing-requests?status=stale&limit=500${q}`)).listing_requests;
+            if (view === 'closed') rows = (await api(`/admin/listing-requests?status=all&limit=500${q}`)).listing_requests.filter(l => CLOSED.includes(l.status));
+            const overdue = due.listing_requests.filter(l => l.days_overdue > 0).length;
+            $('#cListings').textContent = due.count || '';
+            sum.innerHTML = `<div class="o-sum">
+                <div class="o-stat"><b>${open.count}</b><span>Open listings</span></div>
+                <div class="o-stat due"><b>${due.count}</b><span>Due a check-in now</span></div>
+                <div class="o-stat"><b>${overdue}</b><span>Overdue by a day or more</span></div>
+                <div class="o-stat"><b>${esc(due.checkin_interval_days)}</b><span>Days between check-ins</span></div>
+            </div>`;
+            if (!rows.length) {
+                el.innerHTML = `<div class="o-empty">${view === 'due' ? 'No check-ins are due. Each open listing comes back here 7 days after its last check-in.' : 'Nothing here.'}</div>`;
+                return;
+            }
+            el.innerHTML = `<div class="o-list">${rows.map(listingCard).join('')}</div>`;
+            wireListings(el);
+        } catch (e) { fail(e); el.innerHTML = ''; sum.innerHTML = ''; }
     }
 
     function versusRows(rows, labelKey, labelText, target, cur) {
@@ -501,6 +648,8 @@
         $('.o-tabs').hidden = false;
         $('#oSignOut').hidden = false;
         show(store.get('gb_eval_ops_tab', true) || 'queue');
+        // How many listings are due a check-in, on the tab, whichever tab opens first.
+        api('/admin/listing-requests/due?limit=500').then(d => { $('#cListings').textContent = d.count || ''; }).catch(() => { });
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -523,6 +672,9 @@
         $('#eView').addEventListener('change', loadQueue);
         $('#eDays').addEventListener('change', loadQueue);
         $('#sFilter').addEventListener('submit', (e) => { e.preventDefault(); loadSummary(); });
+        $('#lFilter').addEventListener('submit', (e) => { e.preventDefault(); loadListings(); });
+        $('#lView').addEventListener('change', loadListings);
+        $('#lCountry').addEventListener('change', loadListings);
         $('#dClose').addEventListener('click', () => { $('#oDrawer').hidden = true; });
         $('#oDrawer').addEventListener('click', (e) => { if (e.target.id === 'oDrawer') $('#oDrawer').hidden = true; });
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#oDrawer').hidden = true; });

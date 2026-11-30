@@ -126,6 +126,8 @@ class CheckInIn(BaseModel):
 def _row(listing, as_of: datetime | None = None) -> dict[str, Any]:
     out = listings.snapshot(listing)
     out["days_overdue"] = listings.days_overdue(listing, as_of)
+    # True when the weekly check-in is due now (the staff page marks these).
+    out["due"] = listings.is_due(listing, as_of)
     return out
 
 

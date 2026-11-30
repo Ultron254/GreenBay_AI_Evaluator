@@ -184,7 +184,9 @@ class TestTablesAndMigration:
             if rev:
                 revisions[rev.group(1)] = set(re.findall(r'["\']([^"\']+)["\']', down.group(1) if down else ""))
         parents = set().union(*revisions.values())
-        assert set(revisions) - parents == {"v650_outcomes"}
+        # v660_listing_digest (the weekly listing check-in email's once-a-week
+        # record, 30 Nov 2026) chains from v650_outcomes and is now the head.
+        assert set(revisions) - parents == {"v660_listing_digest"}
 
     def test_adds_columns_and_tables_and_is_idempotent(self):
         pytest.importorskip("alembic")
@@ -1329,7 +1331,8 @@ class TestOpsPage:
         assert _EM_DASH not in self.js
 
     def test_every_action_sends_a_name(self):
-        assert self.js.count("const who = actor();") == 2  # the quick price box and the drawer forms
+        # the quick price box, the drawer forms, and a listing check-in (30 Nov 2026)
+        assert self.js.count("const who = actor();") == 3
         assert "json: { actor: who, price }" in self.js and "const json = { actor: who };" in self.js
 
     def test_the_four_staff_actions_and_three_reads_are_wired(self):

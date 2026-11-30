@@ -283,6 +283,12 @@ def due_for_checkin(
     return q.order_by(ListingRequest.next_checkin_due.asc()).limit(max(1, min(int(limit), 1000))).all()
 
 
+def is_due(listing: ListingRequest, as_of: datetime | None = None) -> bool:
+    """True when an open listing's weekly check-in is due now."""
+    due = _aware(listing.next_checkin_due)
+    return listing.status == OPEN and due is not None and due <= (as_of or _now())
+
+
 def days_overdue(listing: ListingRequest, as_of: datetime | None = None) -> int:
     due = _aware(listing.next_checkin_due)
     if due is None:
