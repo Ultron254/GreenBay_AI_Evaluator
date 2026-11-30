@@ -177,6 +177,33 @@ function partnerPing(type) {
     } catch (_) { /* analytics only */ }
 }
 
+/* ------------------------------------------------------------
+ OUTCOME LEDGER: what the customer did, so the engine can learn from it
+ ------------------------------------------------------------ */
+/** One id per visit to the wizard; ties the steps to the evaluation. */
+function visitKey() {
+    if (!state.visitKey) {
+        state.visitKey = (window.crypto && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : 'v-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+    }
+    return state.visitKey;
+}
+
+/** Fire-and-forget event for the ledger. Never blocks or breaks the wizard. */
+function ledgerPing(type, extra) {
+    try {
+        const body = Object.assign({ type, session_key: visitKey() }, extra || {});
+        if (state.sessionId && !body.session_id) body.session_id = state.sessionId;
+        fetch(`${API_BASE}/tradein/events`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            keepalive: true,
+        }).catch(() => { /* analytics only */ });
+    } catch (_) { /* analytics only */ }
+}
+
 /** Partner copy with {placeholders} filled; '' when the partner has none. */
 function partnerCopy(key, vars) {
     if (!GB_PARTNER) return '';
@@ -536,6 +563,8 @@ function goToStep(stepNum) {
 
     state.currentStep = stepNum;
     updateWizardUI();
+    if (!state.visitStarted) { state.visitStarted = true; ledgerPing('wizard_start'); }
+    ledgerPing('wizard_step', { step: Number(stepNum) || null, step_name: String(stepNum) });
     saveState();
 
     // On a phone the next screen starts below the fold; bring its top into view.
@@ -1552,6 +1581,7 @@ async function callEvaluationAPI() {
         retail_price: defaultRetail[a.category] || 35000,
         retail_price_source: 'category_default',
         country: MARKET.code,
+        session_key: visitKey(),
         // Asked only when the label gave no model (see SIZE_OPTIONS). Without
         // a model or a size the price lookup finds nothing and a category
         // guess stands in for the new price.
@@ -1744,6 +1774,9 @@ function showResults(data) {
         else if (needsPerson) shownDecision = 'review';
         else if (data.decision === 'accept') shownDecision = 'accept';
         trackEvent('offer_shown', { decision: shownDecision });
+        if (shownDecision === 'negotiate' || shownDecision === 'accept') {
+            ledgerPing('offer_shown', { session_id: data.session_id, amount: Number(offer) || null });
+        }
         if (shownDecision === 'review') trackEvent('human_review_routed');
     }
 
@@ -2036,6 +2069,7 @@ function submitDesiredPrice(event) {
  */
 function answerDesiredPrice(price) {
     const data = state.evaluation || {};
+    ledgerPing('counter_offer', { amount: Number(price) || null });
     const neg = state.negotiation;
     const currency = curSym();
     const shown = shownOfferAmount();
