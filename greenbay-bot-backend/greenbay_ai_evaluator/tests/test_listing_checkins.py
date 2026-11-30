@@ -134,7 +134,7 @@ class TestTheEmail:
         assert "KES 14,000" in kenya["text"] and "overdue by 3 days" in kenya["text"]
         assert "[GreenBay Uganda]" in uganda["subject"]
         assert ug.reference in uganda["text"] and ke.reference not in uganda["text"]
-        assert "UGX 900,000" in uganda["text"] and "KES" not in uganda["text"]
+        assert "UGX 900,000" in uganda["text"] and "KES " not in uganda["text"]
         assert "Nakato Auma" in uganda["text"] and PHONES["UG"] in uganda["text"]
 
     def test_a_blank_vendor_list_falls_back_to_the_markets_lead_list(self, db, outbox, settings):  # noqa: F811

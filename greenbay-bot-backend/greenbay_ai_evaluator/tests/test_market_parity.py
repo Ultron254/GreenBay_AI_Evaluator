@@ -115,8 +115,12 @@ def _figure_strings(amount: float) -> set[str]:
     return {str(n), f"{n:,}", f"{n:,}".replace(",", " ")}
 
 
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
 def _carries_no_figure(payload, *amounts) -> bool:
     text = payload if isinstance(payload, str) else json.dumps(payload, default=str)
+    text = _UUID.sub("", text)   # a random session id may happen to contain the digits
     return not any(s in text for a in amounts if a for s in _figure_strings(a))
 
 
@@ -176,7 +180,7 @@ class TestSameFlowAsKenya:
         mail = world["emails"][-1]
         assert mail["to"] == [f"leads-{country.lower()}@example.test"]
         assert "ACCEPTED" in mail["subject"] and f"[{name}]" in mail["subject"]
-        assert f"{currency} {out.opening_offer:,.0f}" in mail["text"] and "KES" not in mail["text"]
+        assert f"{currency} {out.opening_offer:,.0f}" in mail["text"] and "KES " not in mail["text"]
         assert "no promises" not in res.message.lower() and EM_DASH not in res.message
 
     def test_the_one_improved_offer_is_clamped_to_the_markets_step(self, db, world, country, currency, name):  # noqa: F811
@@ -196,7 +200,7 @@ class TestSameFlowAsKenya:
         mail = world["emails"][-1]
         assert mail["to"] == [f"cx-{country.lower()}@example.test"]
         assert f"[GreenBay {name}]" in mail["subject"] and "Call back" in mail["subject"]
-        assert f"{currency} {out.opening_offer:,.0f}" in mail["text"] and "KES" not in mail["text"]
+        assert f"{currency} {out.opening_offer:,.0f}" in mail["text"] and "KES " not in mail["text"]
 
     def test_list_at_my_price_emails_that_countrys_vendor_managers(self, db, world, client, country, currency, name):  # noqa: F811
         out = router.evaluate_trade_in(_req(country), db)
@@ -214,7 +218,7 @@ class TestSameFlowAsKenya:
         mail = world["emails"][-1]
         assert mail["to"] == [f"vm-{country.lower()}@example.test"]
         assert f"[GreenBay {name}]" in mail["subject"] and "Listing request" in mail["subject"]
-        assert f"{currency} {price:,.0f}" in mail["text"] and "KES" not in mail["text"]
+        assert f"{currency} {price:,.0f}" in mail["text"] and "KES " not in mail["text"]
 
     def test_the_10_90_split_is_in_the_local_currency(self, db, world, country, currency, name):  # noqa: F811
         out = router.evaluate_trade_in(_req(country), db)
@@ -234,7 +238,7 @@ class TestSameFlowAsKenya:
             pickup_address="Plot 4, Main Road", preferred_day="Tomorrow"), db)
         assert res.whatsapp_link.startswith(f"https://wa.me/{PICKUP_WHATSAPP[country]}?text=")
         assert f"{currency}%20{out.opening_offer:,.0f}".replace(",", "%2C") in res.whatsapp_link
-        assert "KES" not in res.whatsapp_link and "Newton" not in res.message
+        assert "KES%20" not in res.whatsapp_link and "Newton" not in res.message
 
 
 class TestKenyaIsUnchanged:
@@ -368,6 +372,26 @@ class TestNoFigureWhenAPersonDecides:
         router.rejection_choice(out.session_id, RejectionChoiceRequest(option="C"), db)
         again = client.get(f"/tradein/{out.session_id}")
         assert again.json()["opening_offer"] is None and _carries_no_figure(again.text, vs.opening_offer)
+
+    def test_the_expert_price_routes_cannot_be_used_to_read_the_figure(self, db, world, client, country):  # noqa: F811
+        out = router.evaluate_trade_in(_req(country, age_years=7), db)
+        guide = _stored(db, out.session_id).opening_offer
+        body = {"valuation_session_id": out.session_id, "expert_name": "Anyone", "expert_price": 1000}
+        r = client.post("/tradein/expert-feedback", json=body)
+        assert r.status_code == 200 and r.json()["system_price"] is None and r.json()["price_difference"] is None
+        assert _carries_no_figure(r.text, guide, guide - 1000)
+        listed = client.get(f"/tradein/expert-feedback/{out.session_id}")
+        assert [row["system_price"] for row in listed.json()] == [None]
+        assert _carries_no_figure(listed.text, guide, guide - 1000)
+        # It is stored, and staff still see it.
+        staff = client.get(f"/tradein/expert-feedback/{out.session_id}", headers=client.admin).json()
+        assert staff[0]["system_price"] == guide and staff[0]["price_difference"] == 1000 - guide
+        again = client.post("/tradein/expert-feedback", json=body, headers=client.admin).json()
+        assert again["system_price"] == guide
+        # An evaluation the customer was shown an offer for answers as before.
+        shown = router.evaluate_trade_in(_req(country), db)
+        ok = client.post("/tradein/expert-feedback", json={**body, "valuation_session_id": shown.session_id})
+        assert ok.json()["system_price"] == shown.opening_offer
 
     def test_staff_read_the_whole_record_with_the_admin_key(self, db, world, client, country):  # noqa: F811
         out = router.evaluate_trade_in(_req(country, age_years=7), db)

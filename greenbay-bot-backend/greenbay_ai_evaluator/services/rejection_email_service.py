@@ -282,8 +282,8 @@ def build_listing_request_email(s: dict[str, Any]) -> tuple[str, str, str]:
     heading = f"Listing request: {email_service._MARKET_NAMES[market]}"
     text, html = _render(
         heading, lead, rows, image_urls,
-        "Record each check-in with POST /tradein/admin/listing-requests/"
-        f"{reference}/check-in (admin key). Automated notification from the GreenBay AI Evaluator.",
+        "Record each check-in on the Listings tab of the evaluations page "
+        f"(reference {reference}). Automated notification from the GreenBay AI Evaluator.",
     )
     return subject, text, html
 

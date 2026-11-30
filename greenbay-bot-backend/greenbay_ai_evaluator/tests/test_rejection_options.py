@@ -907,7 +907,10 @@ class TestListingEmail:
         assert "agreed to a weekly call or WhatsApp on 30 Nov 2026" in text
         assert "First check-in due 07 Dec 2026" in text
         assert "With the customer until it sells" in text
-        assert "/tradein/admin/listing-requests/GBL-7K3QXM/check-in" in text
+        # 30 Nov 2026: check-ins are recorded on the Listings tab of the staff
+        # page (staff sign in with Google), not by calling the route with a key.
+        assert "Record each check-in on the Listings tab of the evaluations page (reference GBL-7K3QXM)." in text
+        assert "admin key" not in text
 
     def test_shows_both_offers_and_the_photos(self):
         _, text, html = emails.build_listing_request_email(_listing_snapshot())

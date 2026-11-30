@@ -4514,10 +4514,19 @@ def get_related_products(
 # POST /expert-feedback  (MUST be above /{session_id} wildcard)
 # ---------------------------------------------------------------------------
 @evaluator_router.post("/expert-feedback", response_model=ExpertFeedbackResponse)
-def submit_expert_feedback(req: ExpertFeedbackRequest, db: Session = Depends(get_db)):
+def submit_expert_feedback(
+    req: ExpertFeedbackRequest,
+    db: Session = Depends(get_db),
+    staff: Staff | None = Depends(staff_or_none),
+):
     """Submit expert pricing feedback for a valuation session.
 
     Used by experienced sales agents during pilot phase to teach the AI.
+
+    This route carries no auth, and its answer names the engine's figure for
+    the evaluation (``system_price``). For an evaluation that went to a person
+    the customer was shown no figure, so the answer leaves it out unless the
+    caller is staff (a session or the admin key). It is stored either way.
     """
     try:
         # Look up the valuation session to get product details
@@ -4575,13 +4584,16 @@ def submit_expert_feedback(req: ExpertFeedbackRequest, db: Session = Depends(get
             f"system={system_price}, diff={price_diff}"
         )
 
+        figure_visible = isinstance(staff, Staff) or (
+            vs is not None and outcome_service.engine_figure_was_shown(db, vs)
+        )
         return ExpertFeedbackResponse(
             id=feedback.id,
             valuation_session_id=req.valuation_session_id,
             expert_name=req.expert_name,
             expert_price=req.expert_price,
-            system_price=system_price,
-            price_difference=price_diff,
+            system_price=system_price if figure_visible else None,
+            price_difference=price_diff if figure_visible else None,
             message=f"Thank you! Your pricing expertise has been recorded and will help improve future valuations.",
         )
 
@@ -4595,11 +4607,21 @@ def submit_expert_feedback(req: ExpertFeedbackRequest, db: Session = Depends(get
 # GET /expert-feedback/{session_id}  (MUST be above /{session_id} wildcard)
 # ---------------------------------------------------------------------------
 @evaluator_router.get("/expert-feedback/{session_id}")
-def get_expert_feedback(session_id: str, db: Session = Depends(get_db)):
-    """Retrieve expert feedback for a specific valuation session."""
+def get_expert_feedback(
+    session_id: str,
+    db: Session = Depends(get_db),
+    staff: Staff | None = Depends(staff_or_none),
+):
+    """Retrieve expert feedback for a specific valuation session. The engine's
+    figure is left out for an evaluation that went to a person, unless the
+    caller is staff (see submit_expert_feedback)."""
     feedbacks = db.query(ExpertPriceFeedback).filter(
         ExpertPriceFeedback.valuation_session_id == session_id
     ).all()
+    figure_visible = isinstance(staff, Staff)
+    if not figure_visible and feedbacks:
+        vs = db.query(ValuationSession).filter(ValuationSession.id == session_id).first()
+        figure_visible = vs is not None and outcome_service.engine_figure_was_shown(db, vs)
 
     return [
         {
@@ -4607,8 +4629,8 @@ def get_expert_feedback(session_id: str, db: Session = Depends(get_db)):
             "expert_name": f.expert_name,
             "expert_price": f.expert_price,
             "expert_reasoning": f.expert_reasoning,
-            "system_price": f.system_price,
-            "price_difference": f.price_difference,
+            "system_price": f.system_price if figure_visible else None,
+            "price_difference": f.price_difference if figure_visible else None,
             "created_at": str(f.created_at),
         }
         for f in feedbacks
