@@ -87,7 +87,7 @@ schedule
 slowapi
 
 # Anthropic (Claude AI)
-anthropic>=0.40.0,<1.0
+anthropic>=0.125.0,<1.0
 
 # Image Quality Analysis (OpenCV)
 opencv-python-headless

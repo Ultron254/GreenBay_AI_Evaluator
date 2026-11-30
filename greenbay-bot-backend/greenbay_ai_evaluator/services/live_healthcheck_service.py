@@ -93,7 +93,17 @@ def _probe_anthropic() -> tuple[bool, str]:
     primary, fallback = s.anthropic_primary_model, s.anthropic_fallback_model
     primary_ok, primary_detail = _anthropic_model_call(s.anthropic_api_key, primary)
     if primary_ok:
-        return True, f"OK (billable call succeeded on {primary})"
+        # The fallback is only reached when the primary fails, so nothing else
+        # ever exercises it. A retired fallback (claude-sonnet-4-5 left on
+        # 30 Nov 2026) stayed invisible here until the day it was needed.
+        if fallback and fallback != primary:
+            fallback_ok, fallback_detail = _anthropic_model_call(s.anthropic_api_key, fallback)
+            if not fallback_ok:
+                return True, (
+                    f"OK on {primary}, but NO SAFETY NET: fallback {fallback} is "
+                    f"unusable ({fallback_detail}). Fix ANTHROPIC_FALLBACK_MODEL."
+                )
+        return True, f"OK (billable call succeeded on {primary}; fallback {fallback} answers too)"
 
     # Primary is unusable. Vision still works if the fallback answers, but the
     # wasted round-trip is on every single request, so this must stay visible.

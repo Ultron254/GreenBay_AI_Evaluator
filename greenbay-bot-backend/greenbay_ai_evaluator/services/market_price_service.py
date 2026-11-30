@@ -209,11 +209,8 @@ def gemini_price_research(
 
     # Build endpoint for the search-grounded model
     s = settings
-    endpoint = (
-        f"https://{s.google_vertex_region}-aiplatform.googleapis.com/v1/"
-        f"projects/{s.google_vertex_project}/locations/{s.google_vertex_region}/"
-        f"publishers/google/models/{s.google_vertex_model}:generateContent"
-    )
+    from greenbay_ai_evaluator.services.vertex_ai_service import vertex_endpoint
+    endpoint = vertex_endpoint()
 
     body = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
