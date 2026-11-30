@@ -1503,6 +1503,13 @@ def compute_calibrated_ratios() -> dict[str, Any]:
         i = cmap.get(key)
         return row[i] if i is not None and i < len(row) else ""
 
+    # TODO(ratio policy): team prices recorded on the staff page since Nov 2026
+    # live in the outcome ledger, not in this sheet (which has had none since
+    # 27 Sep 2026). They are available in this loop's row shape (item, model,
+    # age, condition, new_price, internal_price, final_price) from
+    # outcome_service.team_priced_rows_for_calibration(db). They are NOT read
+    # here on purpose: how they should move the ratios is being decided by a
+    # separate research task. Do not add them without that decision.
     samples: dict[str, list[float]] = {}
     denom_from_sales = 0
     denom_from_model = 0

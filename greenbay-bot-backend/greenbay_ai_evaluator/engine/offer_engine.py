@@ -18,7 +18,10 @@ v6 changes:
 
 from __future__ import annotations
 
-ENGINE_VERSION = "6.0.0-data-driven-2026-05-24"
+# Bump by hand whenever pricing behaviour changes. The outcome ledger stamps
+# every evaluation with it (services/outcome_service.engine_version), so
+# outcomes can be compared engine by engine.
+ENGINE_VERSION = "6.5.0-2026-11-30"
 
 import re
 from dataclasses import dataclass, field
@@ -235,6 +238,13 @@ class ValuationResult:
     guardrail_note: str = ""
     new_price_ceiling_applied: bool = False
     new_price_floor_applied: bool = False
+
+    # For the outcome ledger snapshot (v6.5). Record-keeping only: nothing
+    # reads these to price or to decide.
+    acquisition_ratio: float = 0.0
+    new_price_anchor: float = 0.0          # what the new-price ceiling was measured against
+    new_price_anchor_verified: bool = False
+    guardrails_fired: list[str] = field(default_factory=list)  # in the order they fired
 
 
 # ---------------------------------------------------------------------------
@@ -626,6 +636,7 @@ def compute_valuation(
       trade_in_offer = resale_value * acquisition_ratio[category]
     """
     trace_lines: list[str] = []
+    guardrails_fired: list[str] = []  # outcome ledger snapshot; never read here
     trace_lines.append("PRICE CALCULATION BREAKDOWN (v6 data-driven)")
     trace_lines.append("=" * 50)
     trace_lines.append(
@@ -741,6 +752,7 @@ def compute_valuation(
     if image_quality_score < 50:
         after_defects *= 0.95
         image_quality_penalty_applied = True
+        guardrails_fired.append("image_quality_penalty")
         trace_lines.append(f"Image quality penalty (-5%): KES {after_defects:,.0f}")
 
     # -- STEP 6: Estimated resale value --------------------------------------
@@ -796,6 +808,7 @@ def compute_valuation(
     if risk_score > 50:
         acquisition_ceiling = round(acquisition_ceiling * 0.90, 2)
         risk_adjustment_applied = True
+        guardrails_fired.append("risk_ceiling_cut")
         trace_lines.append(f"Risk adjustment (-10% ceiling): KES {acquisition_ceiling:,.0f}")
 
     # -- STEP 11: Floor/Ceiling guardrails -----------------------------------
@@ -820,6 +833,7 @@ def compute_valuation(
             acquisition_ceiling = _round_price(opening_offer * 1.3, round_step)
             walkaway_limit = _round_price(opening_offer * 0.7, round_step)
             floor_applied = True
+            guardrails_fired.append("historical_floor")
         elif opening_offer > ceiling_price:
             guardrail_note = (
                 f"Price ceiling applied: AI calculated KES {opening_offer:,.0f} but "
@@ -833,6 +847,7 @@ def compute_valuation(
             acquisition_ceiling = _round_price(opening_offer * 1.3, round_step)
             walkaway_limit = _round_price(opening_offer * 0.7, round_step)
             ceiling_applied = True
+            guardrails_fired.append("historical_ceiling")
 
     # -- STEP 11b: New-price consistency ceiling -----------------------------
     # The offer must never approach the price of a brand-new unit. Anchor on the
@@ -899,6 +914,7 @@ def compute_valuation(
             acquisition_ceiling = _round_price(opening_offer * 1.3, round_step)
             walkaway_limit = _round_price(opening_offer * 0.7, round_step)
             new_price_ceiling_applied = True
+            guardrails_fired.append("new_price_ceiling")
             if big_breach:
                 # A large breach signals an unreliable input — never ship it
                 # as "verified".
@@ -944,6 +960,7 @@ def compute_valuation(
             acquisition_ceiling = _round_price(opening_offer * 1.3, round_step)
             walkaway_limit = _round_price(opening_offer * 0.7, round_step)
             new_price_floor_applied = True
+            guardrails_fired.append("new_price_floor")
             # An under-sourced base is unreliable — route to human review.
             confidence_score = min(confidence_score, 75.0)
 
@@ -967,6 +984,7 @@ def compute_valuation(
         # Rounding must never push the offer back above what was asked.
         opening_offer = min(_round_price(seller_asking_price, round_step), seller_asking_price)
         walkaway_limit = min(walkaway_limit, opening_offer)
+        guardrails_fired.append("asking_cap")
 
     # -- STEP 11e: Margin backstop -------------------------------------------
     # Every other guardrail can RAISE the offer (historical floor, new-price
@@ -1000,6 +1018,7 @@ def compute_valuation(
         logger.warning(margin_note)
         trace_lines.append(f"GUARDRAIL: {margin_note}")
         opening_offer = margin_cap
+        guardrails_fired.append("margin_backstop")
         acquisition_ceiling = _round_price(opening_offer * 1.3, round_step)
         walkaway_limit = _round_price(opening_offer * 0.7, round_step)
         confidence_score = min(confidence_score, 75.0)
@@ -1037,6 +1056,7 @@ def compute_valuation(
                 "reference for this item, so the figure rests on a category guess."
             )
         confidence_score = min(confidence_score, 60.0)
+        guardrails_fired.append("category_guess_confidence_cap")
 
     pricing_justification = "\n".join(trace_lines)
 
@@ -1112,6 +1132,10 @@ def compute_valuation(
         guardrail_note=guardrail_note,
         new_price_ceiling_applied=new_price_ceiling_applied,
         new_price_floor_applied=new_price_floor_applied,
+        acquisition_ratio=acq_ratio,
+        new_price_anchor=round(new_price_anchor, 2),
+        new_price_anchor_verified=anchor_verified,
+        guardrails_fired=guardrails_fired,
     )
 
 
