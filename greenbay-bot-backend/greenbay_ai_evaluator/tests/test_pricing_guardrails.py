@@ -231,22 +231,31 @@ class TestReconcileTradeinExclusion:
 # Dual-source new-price merging (Gemini + Perplexity Sonar) — Jul 2026
 # ---------------------------------------------------------------------------
 class TestCombineNewPriceSignals:
+    """Nov 2026: never the lower of two. See test_value_policy.py for the full
+    rule (three or more candidates, the thresholds) and test_sonar_source.py
+    for the lookup that uses it."""
+
     def _combine(self, g, s):
         from greenbay_ai_evaluator.services.market_price_service import (
             combine_new_price_signals,
         )
         return combine_new_price_signals(g, s)
 
-    def test_agreement_averages(self):
+    def test_agreement_is_the_geometric_mean(self):
         price, how = self._combine(40_000, 44_000)
-        assert price == pytest.approx(42_000)
+        assert price == pytest.approx((40_000 * 44_000) ** 0.5, abs=0.01)
         assert "agree" in how
 
-    def test_conflict_takes_lower(self):
-        # Wrong-variant errors inflate; conservative pick is the lower price.
+    def test_conflict_never_takes_the_lower(self):
+        # 136,999 against 50,000 is a variant mix-up. The lower one used to be
+        # taken; now the figure is only an indication and a person decides.
         price, how = self._combine(136_999, 50_000)
-        assert price == 50_000
-        assert "lower" in how
+        assert price > 50_000 and price == pytest.approx((136_999 * 50_000) ** 0.5, abs=0.01)
+        assert "lower" not in how and "person" in how
+
+    def test_a_moderate_gap_is_flagged_not_cut(self):
+        price, how = self._combine(40_000, 58_000)   # 45% apart: the old rule returned 40,000
+        assert price == pytest.approx((40_000 * 58_000) ** 0.5, abs=0.01) and "flagged" in how
 
     def test_single_source_passthrough(self):
         assert self._combine(38_000, None)[0] == 38_000

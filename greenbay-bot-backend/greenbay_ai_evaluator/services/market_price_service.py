@@ -17,6 +17,13 @@ from typing import Any
 
 from loguru import logger
 
+from greenbay_ai_evaluator.engine.value_policy import (
+    PRICE_AGREE,
+    PRICE_CONFLICT,
+    PRICE_MEDIAN,
+    combine_new_prices,
+)
+
 
 @dataclass
 class InternetPriceResult:
@@ -41,6 +48,12 @@ class InternetPriceResult:
     # took (ms). Kept for the outcome ledger snapshot; never sent to a browser.
     provider_prices: dict[str, float | None] = field(default_factory=dict)
     provider_ms: dict[str, float] = field(default_factory=dict)
+    # How the providers' prices were combined (Nov 2026): one of the PRICE_*
+    # tokens of engine/value_policy.py (single_source, agree, uncertain,
+    # conflict, median) or NEEDS_SECOND_SOURCE below. The engine sends a
+    # conflict to a person; ``combination`` keeps the detail for the ledger.
+    agreement: str = ""
+    combination: dict[str, Any] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -68,15 +81,20 @@ LOOKUP_OUTAGE_STATUSES = frozenset({
 
 # ---------------------------------------------------------------------------
 # Price sanity ranges by category (in KES-equivalent)
+#
+# Widened Nov 2026: side-by-side fridges retail at 227,000 to 395,000 in Kenya
+# today, so the old 300,000 limit threw away real prices. The upper limits are
+# now fridge 600,000, TV 800,000, cooker 350,000; washer 300,000 and microwave
+# 80,000 are unchanged. Offers that large go to a person anyway.
 # ---------------------------------------------------------------------------
 _PRICE_SANITY: dict[str, tuple[float, float]] = {
-    "refrigerator": (8_000, 300_000),
-    "fridge": (8_000, 300_000),
+    "refrigerator": (8_000, 600_000),
+    "fridge": (8_000, 600_000),
     "freezer": (8_000, 250_000),
-    "cooker": (5_000, 200_000),
-    "cooker_oven": (5_000, 200_000),
-    "tv": (5_000, 500_000),
-    "tv_monitor": (5_000, 500_000),
+    "cooker": (5_000, 350_000),
+    "cooker_oven": (5_000, 350_000),
+    "tv": (5_000, 800_000),
+    "tv_monitor": (5_000, 800_000),
     "washing_machine": (10_000, 300_000),
     "microwave": (3_000, 80_000),
     "water_dispenser": (5_000, 80_000),
@@ -84,6 +102,16 @@ _PRICE_SANITY: dict[str, tuple[float, float]] = {
     "woofer": (2_000, 80_000),
 }
 _DEFAULT_SANITY = (1_000, 500_000)
+
+# The limits before the widening. A price above one of these is accepted only
+# when two sources agree on it; from one source alone it is kept as an
+# indication and a person decides.
+_TWO_SOURCE_ABOVE: dict[str, float] = {
+    "refrigerator": 300_000, "fridge": 300_000,
+    "cooker": 200_000, "cooker_oven": 200_000,
+    "tv": 500_000, "tv_monitor": 500_000,
+}
+NEEDS_SECOND_SOURCE = "needs_second_source"
 
 _COUNTRY_NAMES = {"KE": "Kenya", "UG": "Uganda", "NG": "Nigeria"}
 _COUNTRY_CURRENCIES = {"KE": "KES", "UG": "UGX", "NG": "NGN"}
@@ -101,6 +129,16 @@ def _sanity_band_for(cat_key: str, currency: str) -> tuple[float, float]:
     if rate and rate != 1.0:
         return lo / rate, hi / rate
     return lo, hi
+
+
+def _two_source_limit_for(cat_key: str, currency: str) -> float | None:
+    """The price above which two agreeing sources are required, in the
+    evaluation's currency, or None when the category has no such limit."""
+    limit = _TWO_SOURCE_ABOVE.get((cat_key or "").lower().strip())
+    if not limit:
+        return None
+    rate = _KES_PER_LOCAL.get(currency, 1.0)
+    return limit / rate if rate and rate != 1.0 else limit
 
 
 # ---------------------------------------------------------------------------
@@ -691,26 +729,23 @@ def combine_new_price_signals(
 ) -> tuple[float | None, str]:
     """Merge two independent grounded new-price lookups into one estimate.
 
-    - Both agree (within 40%): average them — two independent confirmations.
-    - Both present but conflicting: take the LOWER one. Wrong-variant errors
-      are almost always inflations (premium bundle/washer-dryer priced instead
-      of the base model), and the matrix cross-check downstream still corrects
-      a too-low pick when curated data exists.
+    - Within 25% of each other: their geometric mean (two confirmations).
+    - 25 to 60% apart: the geometric mean, flagged uncertain.
+    - More than 60% apart: almost certainly two different variants. The
+      geometric mean is returned only as an indication; a person decides.
     - One present: use it. Neither: None.
 
-    Pure function — unit-testable.
+    NEVER the lower of the two. The old rule took the lower one on any
+    disagreement over 40%, which understates on average (the lower of two
+    noisy estimates is biased down by 8 to 11%) and assumed the outlier is
+    always the high one; promotional prices and classified listings quoted as
+    retail are low outliers. See value_policy.combine_new_prices, which also
+    handles three or more candidates.
+
+    Pure function, unit-testable. Returns (price, how).
     """
-    g = float(gemini_price) if gemini_price and gemini_price > 0 else None
-    s = float(sonar_price) if sonar_price and sonar_price > 0 else None
-    if g and s:
-        if max(g, s) / min(g, s) <= 1.4:
-            return round((g + s) / 2.0, 2), "gemini+sonar agree"
-        return min(g, s), "gemini/sonar conflict -> lower"
-    if g:
-        return g, "gemini only"
-    if s:
-        return s, "sonar only"
-    return None, "none"
+    combined = combine_new_prices({"gemini": gemini_price, "sonar": sonar_price})
+    return combined["price"], combined["how"]
 
 
 # ---------------------------------------------------------------------------
@@ -752,26 +787,41 @@ def search_internet_price(
     gemini.provider_prices = sonar.provider_prices = provider_prices
     gemini.provider_ms = sonar.provider_ms = dict(timer.ms)
 
-    combined, how = combine_new_price_signals(gemini.launch_price, sonar.launch_price)
+    combination = combine_new_prices({"gemini": gemini.launch_price, "sonar": sonar.launch_price})
+    combined, how, agreement = combination["price"], combination["how"], combination["agreement"]
     if combined is None:
+        gemini.agreement = agreement
         return gemini  # preserves gemini's currency/snippets even when empty
 
     # Base the result on the richer Gemini payload, overridden with the merged
     # price + the union of sources for full transparency.
+    both = bool(gemini.launch_price and sonar.launch_price)
     result = gemini if gemini.launch_price else sonar
+    gemini_confidence, sonar_confidence = gemini.confidence, sonar.confidence
     result.launch_price = combined
     result.sources = (gemini.sources or []) + (sonar.sources or [])
-    if gemini.launch_price and sonar.launch_price:
-        if "agree" in how:
-            # Two independent confirmations — boost confidence.
-            result.confidence = min(95.0, max(gemini.confidence, sonar.confidence) + 15.0)
+    if both:
+        if agreement == PRICE_AGREE:
+            # Two independent confirmations: more certain than either alone.
+            result.confidence = min(95.0, max(gemini_confidence, sonar_confidence) + 15.0)
+        elif agreement == PRICE_CONFLICT:
+            # Probably two different variants. Not a price to act on.
+            result.confidence = min(gemini_confidence, sonar_confidence, 30.0)
         else:
-            # Conflict resolved conservatively — disagreement is a reason for
-            # LESS certainty, never more.
-            result.confidence = min(gemini.confidence, sonar.confidence)
+            # Disagreement is a reason for LESS certainty, never more.
+            result.confidence = min(gemini_confidence, sonar_confidence)
         result.raw_snippets.append(
             f"dual_source: gemini={gemini.launch_price} sonar={sonar.launch_price} -> {combined} ({how})"
         )
+    # Above the limit that applied before the bands were widened, one source
+    # is not enough: keep the figure as an indication and ask for a person.
+    two_source_limit = _two_source_limit_for(category.lower().strip(), result.currency or "KES")
+    if two_source_limit and combined > two_source_limit and agreement not in (PRICE_AGREE, PRICE_MEDIAN):
+        agreement = NEEDS_SECOND_SOURCE
+        how = f"{how}; above {two_source_limit:,.0f}, where two agreeing sources are required"
+        result.confidence = min(result.confidence, 30.0)
+    result.agreement = agreement
+    result.combination = {**combination, "agreement": agreement, "how": how}
     logger.info(f"New-price lookup [{how}]: {combined} for {brand} {model}")
     return result
 
