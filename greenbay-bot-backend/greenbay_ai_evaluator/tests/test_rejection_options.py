@@ -1012,6 +1012,12 @@ class TestCopyRules:
     def test_no_em_dashes_on_the_new_screens(self):
         assert "—" not in _SECTION and "–" not in _SECTION
 
+    def test_no_em_dashes_anywhere_the_customer_reads_in_the_wizard(self):
+        # Comments may use them; nothing the page shows or the chat panel says may.
+        code = re.sub(r"/\*.*?\*/", "", APP_JS, flags=re.S)
+        code = re.sub(r"(?m)^\s*//.*$", "", code)
+        assert [ln.strip()[:80] for ln in code.splitlines() if "—" in ln or "–" in ln] == []
+
     def test_commission_is_five_percent_in_the_browser_too(self):
         assert re.search(r"const LISTING_COMMISSION_PCT = 5;", APP_JS)
         assert "const LISTING_KEEPS_PCT = 100 - LISTING_COMMISSION_PCT;" in APP_JS

@@ -1245,8 +1245,8 @@ async function handleVideoUpload(files) {
         addChatMessage(
             'bot',
             frames.length
-                ? `Got your video — I pulled ${frames.length} frames from it to improve the assessment. Thanks!`
-                : `Got your video — I'll include it with the submission. The team will review it personally.`
+                ? `Got your video. I pulled ${frames.length} frames from it to improve the assessment. Thanks!`
+                : `Got your video. I'll include it with the submission, and the team will look at it.`
         );
         saveState();
     } catch (e) {
