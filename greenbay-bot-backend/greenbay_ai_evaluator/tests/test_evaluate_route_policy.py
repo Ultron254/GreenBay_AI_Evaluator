@@ -41,8 +41,10 @@ class TestEvaluateRoute:
 
     def test_cosmetic_chips_do_not_lower_the_offer(self, db, kenya, monkeypatch):  # noqa: F811
         monkeypatch.setattr(router, "search_internet_price", _internet(65_000, vp.PRICE_AGREE))
-        dented = router.evaluate_trade_in(market_req("KE"), db)   # the request ticks "Dents"
-        assert dented.opening_offer == 22_500 and dented.decision == "negotiate"
+        # The request ticks "Scratches". Dents, rust or stains go to a person
+        # since 3 Dec 2026 (TestVisibleWearGoesToAPerson).
+        scratched = router.evaluate_trade_in(market_req("KE"), db)
+        assert scratched.opening_offer == 22_500 and scratched.decision == "negotiate"
 
     def test_a_conflict_between_sources_goes_to_a_person(self, db, kenya, monkeypatch):  # noqa: F811
         monkeypatch.setattr(router, "search_internet_price", _internet(65_000, vp.PRICE_CONFLICT))

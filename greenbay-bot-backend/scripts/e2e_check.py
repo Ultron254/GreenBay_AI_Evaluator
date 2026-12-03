@@ -99,7 +99,8 @@ def evaluate(country: str) -> str | None:
     body = {
         "category": "refrigerator", "brand": "Samsung", "model": f"ZZSMOKE-E2E-{country}",
         "age_years": 2, "condition_grade": "B", "condition_score": 70,
-        "defects": [{"type": "cosmetic_dent", "description": "Dents", "severity": "medium"}],
+        # Light scratches: dents, rust or stains would send it to a person (Dec 2026).
+        "defects": [{"type": "cosmetic_scratch", "description": "Scratches", "severity": "medium"}],
         "retail_price": 65000, "retail_price_source": "category_default",
         "seller_name": f"ZZSMOKE E2E {country}", "seller_phone": phone, "country": country,
     }

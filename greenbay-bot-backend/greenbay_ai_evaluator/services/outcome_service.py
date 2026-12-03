@@ -249,7 +249,7 @@ _SHOWN_DECISIONS = frozenset({"accept", "negotiate", "decline"})
 CUSTOMER_FACING_MIN_CONFIDENCE = 80.0
 
 INSPECTION_RESULTS = ("pass", "repriced", "failed")
-INSPECTION_GRADES = ("A", "B", "C", "D")
+INSPECTION_GRADES = ("N", "A", "B", "C", "D")   # N: new, never used
 # Fixed list, so inspections can be counted (roadmap 5.5). "other" plus the
 # note covers anything unusual.
 INSPECTION_DEFECTS = (
@@ -498,6 +498,8 @@ def build_snapshot(vs: ValuationSession, result: Any, evidence: dict[str, Any] |
             "category": vs.category, "brand": vs.brand, "model": vs.model,
             "age_years": vs.age_years, "condition_grade": vs.condition_grade,
             "seller_condition": getattr(req, "condition_grade", None),
+            # The seller's "Any dents, rust or stains?" answer (Dec 2026).
+            "visible_wear": bool(getattr(req, "visible_wear", False)),
             "size_value": vs.size_value, "size_unit": vs.size_unit, "size_source": vs.size_source,
             "vision_brand": vision.get("brand_detected"), "vision_model": vision.get("model_detected"),
             "vision_grade": vision.get("condition_grade"),
@@ -944,7 +946,7 @@ def record_inspection(
         raise OutcomeError("bad_result", "Result must be pass, repriced or failed.")
     g = str(grade or "").strip().upper() or None
     if g is not None and g not in INSPECTION_GRADES:
-        raise OutcomeError("bad_grade", "Grade must be A, B, C or D.")
+        raise OutcomeError("bad_grade", "Grade must be N, A, B, C or D.")
     found = [str(d).strip().lower() for d in (defects or []) if str(d).strip()]
     unknown = [d for d in found if d not in INSPECTION_DEFECTS]
     if unknown:
@@ -1397,7 +1399,8 @@ def team_priced_rows_for_calibration(db: Session, *, since_days: int = 365,
             "model": vs.model or "",
             "category": vs.category or "",
             "age": vs.age_years,
-            "condition": (vs.condition_grade or "").strip().upper()[:1],
+            # The calibrator knows A to D only: N (new, never used) is sent as A.
+            "condition": vp.legacy_grade(vs.condition_grade)[:1],
             "new_price": row.reference_new_price or vs.retail_price,
             "internal_price": row.team_price,
             "final_price": row.purchase_price,

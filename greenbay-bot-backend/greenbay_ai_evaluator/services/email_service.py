@@ -26,6 +26,8 @@ from typing import Any
 
 from loguru import logger
 
+from greenbay_ai_evaluator.engine.value_policy import grade_label
+
 
 # Each market's evaluations go to that market's team only (Nov 2026): the
 # Kenyan list stays Kenyan, Uganda and Nigeria have their own. Ops alerts use
@@ -86,7 +88,7 @@ def _summarise_issues(defects: Any, condition_grade: str | None) -> str:
     """Build a readable 'use & issue report' from stored defects + grade."""
     parts: list[str] = []
     if condition_grade:
-        parts.append(f"Condition grade: {condition_grade}")
+        parts.append(f"Condition grade: {grade_label(condition_grade)}")
     items = []
     if isinstance(defects, list):
         for d in defects:

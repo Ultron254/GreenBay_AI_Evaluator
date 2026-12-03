@@ -238,10 +238,15 @@ class TestGradeAndAgeInTheRouteAndThePrompt:
 class TestDefects:
     def test_cosmetic_wear_is_not_deducted(self, policy):
         plain = run(policy)
-        r = run(policy, defects=[{"type": "cosmetic_dent", "description": "Dents", "severity": "medium"},
-                                 {"type": "cosmetic_scratch"}, {"type": "rust", "description": "Rust"}])
+        r = run(policy, defects=[{"type": "cosmetic_scratch", "description": "Scratches", "severity": "medium"},
+                                 {"type": "cosmetic_scratch"}])
         assert r.defect_deduction_total == 0 and r.opening_offer == plain.opening_offer
         assert r.decision == plain.decision
+        # Dents and rust are not deducted either. Since 3 Dec 2026 they send the
+        # item to a person, priced at grade C (tests/test_visible_wear_and_unused.py).
+        worn = run(policy, defects=[{"type": "cosmetic_dent", "description": "Dents", "severity": "medium"},
+                                    {"type": "rust", "description": "Rust"}])
+        assert worn.defect_deduction_total == 0 and worn.decision == "review"
 
     def test_no_flat_shilling_deductions(self, policy):
         # The old table took KES 300 to 5,000 per line, 14% of a cheap item.

@@ -281,14 +281,19 @@ def test_a_stock_figure_and_a_closed_deal_no_longer_decide_the_offer(policy):
 # --------------------------------------------------------------------------
 # "rust"
 # --------------------------------------------------------------------------
+# 3 Dec 2026: rust, corrosion and dents are no longer grounds to reject. They
+# go to a person (tests/test_visible_wear_and_unused.py). A major crack still
+# rejects.
 @pytest.mark.parametrize("defect,expected", [
     ({"description": "No rust visible on the body", "severity": "medium"}, False),
     ({"description": "Clean interior, free of rust or corrosion", "severity": "medium"}, False),
     ({"description": "Light surface rust on the rear grille", "severity": "low"}, False),
-    ({"description": "Rusted base panel with holes", "severity": "high"}, True),
-    ({"description": "Corrosion around the door hinge", "severity": "medium"}, True),
-    ({"description": "Heavy dent on the left side", "severity": "medium"}, True),
+    ({"description": "Rusted base panel with holes", "severity": "high"}, False),
+    ({"description": "Corrosion around the door hinge", "severity": "medium"}, False),
+    ({"description": "Heavy dent on the left side", "severity": "medium"}, False),
     ({"description": "Trusted brand, works well", "severity": "medium"}, False),
+    ({"description": "Major crack across the glass top", "severity": "high"}, True),
+    ({"description": "No major cracks seen", "severity": "medium"}, False),
 ])
 def test_only_reported_serious_damage_is_grounds_to_reject(defect, expected):
     assert rt._reports_serious_damage(defect) is expected

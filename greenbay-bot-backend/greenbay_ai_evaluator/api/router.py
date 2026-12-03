@@ -66,7 +66,7 @@ from greenbay_ai_evaluator.engine.offer_engine import (
     compute_valuation,
     reconcile_retail_price,
 )
-from greenbay_ai_evaluator.engine.value_policy import reconcile_grade
+from greenbay_ai_evaluator.engine.value_policy import grade_label, reconcile_grade
 from greenbay_ai_evaluator.services.reference_data_service import (
     lookup_matrix,
     lookup_sales_stock,
@@ -1878,7 +1878,9 @@ def _infer_size_from_text(
     return None, None
 
 
-_SERIOUS_DAMAGE = _re.compile(r"\b(rust(?:ed|y|ing)?|corro(?:sion|ded)|heavy dents?|major cracks?)\b")
+# Rust, corrosion and dents are not grounds to reject any more (3 Dec 2026):
+# dents, rust or stains go to a person (value_policy.reports_visible_wear).
+_SERIOUS_DAMAGE = _re.compile(r"\b(major cracks?)\b")
 _NEGATED = _re.compile(
     r"\b(no|not|none|without|free of|free from|zero|never|isn't|is not|aren't|doesn't|does not|n't)\b"
     r"[^.;,]{0,40}$"
@@ -1886,9 +1888,9 @@ _NEGATED = _re.compile(
 
 
 def _reports_serious_damage(defect: dict) -> bool:
-    """True when a defect entry reports rust, corrosion, a heavy dent or a major crack.
+    """True when a defect entry reports a major crack.
 
-    Low-severity entries and negated mentions ("no rust visible") do not count.
+    Low-severity entries and negated mentions ("no major cracks") do not count.
     """
     text = str(defect.get("description") or "").lower()
     severity = str(defect.get("severity") or "").lower()
@@ -2515,8 +2517,9 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         policy = _load_policy(req.category, db)
         policy_data = _policy_to_data(policy)
 
-        # 2. Normalize condition grade
+        # 2. Normalize condition grade (N is new, never used)
         grade = CONDITION_GRADE_MAP.get(req.condition_grade.lower().strip(), "C")
+        seller_grade = grade
 
         # 2b. Market. Every reference source below except the internet new-price
         # lookup holds Kenyan shilling figures, so a Uganda or Nigeria
@@ -2769,11 +2772,13 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             # "visible wear turns A into B" lowered again. Two grades apart is a
             # real disagreement: the photo grade prices the indication and a
             # person decides.
+            # "New, never used" with photos that show use is priced as like new.
             vision_grade = str(vision_result.get("condition_grade") or "").upper().strip()
             _seller_grade = grade
             grade, _grade_needs_person, _grade_why = reconcile_grade(grade, vision_grade)
             if _grade_needs_person:
                 person_reasons.append(_grade_why)
+            if _grade_why:
                 logger.info(f"Condition grade: seller={_seller_grade}, photos={vision_grade}: {_grade_why}")
 
         # 5d. The grade is condition only. There is no cap on the grade by age
@@ -2781,18 +2786,20 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         # five-year-old fridge was paid as grade B and a ten-year-old as C on
         # top of the curve.)
 
-        # 6a. Quality rejection pre-screening
+        # 6a. Quality rejection pre-screening. Rust, corrosion and dents are
+        # not on this list (3 Dec 2026): the team bought 3 of 26 items with
+        # dents, rust or stains, so a person decides (the engine's
+        # "visible_wear" rule), and the word "rust" never turns anyone away.
         HARD_REJECT_KEYWORDS = {
-            "rust", "rusted", "corrosion", "heavy_dent", "major_crack",
-            "missing_part", "broken", "shattered", "severe_damage",
+            "major_crack", "missing_part", "broken", "shattered", "severe_damage",
         }
-        defect_types = {d.get("type", "").lower() for d in defects_dicts}
-        defect_descs = " ".join(d.get("description", "").lower() for d in defects_dicts)
+        defect_types = {str(d.get("type") or "").lower() for d in defects_dicts}
+        # "description" is optional: a defect sent without one was a 500 here.
+        defect_descs = " ".join(str(d.get("description") or "").lower() for d in defects_dicts)
 
         # A description is only grounds to reject when it reports the damage.
-        # Matching the bare word rejected "no rust visible" and "light surface
-        # rust on the back panel" alike; low-severity notes and negations are
-        # not a reason to turn a customer away.
+        # Low-severity notes and negations are not a reason to turn a
+        # customer away.
         is_hard_reject = bool(defect_types & HARD_REJECT_KEYWORDS) or any(
             _reports_serious_damage(d) for d in defects_dicts
         )
@@ -3231,7 +3238,12 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             round_step=round_step,
             defect_scale=local_per_kes,
             currency=req_currency,
+            visible_wear=req.visible_wear,
+            seller_grade=seller_grade,
         )
+        # The grade the figure was priced at: C when dents, rust or stains were
+        # reported. It is the grade stored, sent to Airtable and the tracker.
+        grade = result.condition_grade
 
         timer.lap("engine")  # OUTCOME LEDGER timing
 
@@ -4367,7 +4379,7 @@ def notify_pickup(req: PickupNotifyRequest, db: Session = Depends(get_db)):
             f"\U0001f4cd *Address:* {req.pickup_address}\n"
             f"\U0001f4c5 *Preferred Day:* {req.preferred_day or 'Any'}\n"
             f"\U0001f4f8 *Photos:* {req.photo_count}\n"
-            f"\u2b50 *Condition:* {req.condition_grade or 'N/A'}"
+            f"\u2b50 *Condition:* {grade_label(req.condition_grade) or 'not given'}"
         )
         import urllib.parse
         wa_link = f"https://wa.me/{pickup_line}?text={urllib.parse.quote(msg)}"

@@ -222,7 +222,8 @@ CONDITION_GRADE_MAP: dict[str, str] = {
     "good": "B",
     "fair": "C",
     "poor": "D",
-    # Already-letter inputs
+    # Already-letter inputs. N: new, never used (Dec 2026).
+    "n": "N",
     "a": "A",
     "b": "B",
     "c": "C",

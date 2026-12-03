@@ -202,9 +202,10 @@ class TestPresets:
         assert PRESETS["generous"]["tv_monitor"][0] == 0.61   # what staff pay today
 
     def test_contested_parameters(self):
-        assert PRESETS["recommended"]["grade"] == {"A": 1.10, "B": 1.00, "C": 0.80}
-        assert PRESETS["conservative"]["grade"] == {"A": 1.05, "B": 1.00, "C": 0.75}
-        assert PRESETS["generous"]["grade"] == {"A": 1.18, "B": 1.00, "C": 0.82}
+        # N, new and never used (3 Dec 2026), is the owner's 1.25 in every preset.
+        assert PRESETS["recommended"]["grade"] == {"N": 1.25, "A": 1.10, "B": 1.00, "C": 0.80}
+        assert PRESETS["conservative"]["grade"] == {"N": 1.25, "A": 1.05, "B": 1.00, "C": 0.75}
+        assert PRESETS["generous"]["grade"] == {"N": 1.25, "A": 1.18, "B": 1.00, "C": 0.82}
         assert [PRESETS[p]["ceiling"] for p in ("conservative", "recommended", "generous")] == [1.10, 1.20, 1.30]
         assert [PRESETS[p]["k_old"] for p in ("conservative", "recommended", "generous")] == [0.18, 0.15, None]
         assert PRESETS["recommended"]["ask_share"] == 0.77 and PRESETS["recommended"]["ask_weight"] == 0.60

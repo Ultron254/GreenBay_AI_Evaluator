@@ -33,6 +33,7 @@ from typing import Any
 
 from loguru import logger
 
+from greenbay_ai_evaluator.engine.value_policy import grade_label
 from greenbay_ai_evaluator.services import email_service
 from greenbay_ai_evaluator.services.improved_offer import listing_split
 
@@ -208,7 +209,7 @@ def build_cx_callback_email(s: dict[str, Any]) -> tuple[str, str, str]:
         ("Who to call", _safe(s.get("seller_name"))),
         ("Phone", email_service._phone_actions(s.get("seller_phone")) if phone else "Not given"),
         ("Item", html_escape(item)),
-        ("Condition", _safe(s.get("condition_grade") and f"Grade {s.get('condition_grade')}")),
+        ("Condition", _safe(s.get("condition_grade") and f"Grade {grade_label(s.get('condition_grade'))}")),
         ("Age", f"{age:g} years" if isinstance(age, (int, float)) else "Not given"),
         ("Our offer", _money(currency, offer)),
         ("Improved offer", _money(currency, improved) if improved else "None made"),
@@ -257,7 +258,7 @@ def build_listing_request_email(s: dict[str, Any]) -> tuple[str, str, str]:
         ("Email", _safe(s.get("contact_email"))),
         ("Area or town", _safe(s.get("contact_area"))),
         ("Item", html_escape(item)),
-        ("Condition", _safe(s.get("condition_grade") and f"Grade {s.get('condition_grade')}")),
+        ("Condition", _safe(s.get("condition_grade") and f"Grade {grade_label(s.get('condition_grade'))}")),
         ("Customer's price", _money(currency, price)),
         (
             "Commission",

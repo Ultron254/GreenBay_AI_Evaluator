@@ -72,7 +72,12 @@
         new_price_conflict: 'Price sources far apart', new_price_needs_second_source: 'High price from one source', new_price_two_sources_required: 'Over 60,000 new without two agreeing sources',
         new_price_uncertain: 'Price sources differ', age_over_limit: 'Over 5 years old', category_without_evidence: 'No purchase history for this kind of item', premium_item: 'Dearer than anything we have bought', functional_fault: 'Fault reported',
         poor_photos: 'Poor photos', ask_under_half_value: 'Asking under half our value', auto_offer_limit: 'Over the auto-offer limit',
+        // Dec 2026
+        visible_wear: 'Dents, rust or stains', unused_over_two_years: 'New and unused, over 2 years old',
     };
+    // Grade letters with their words. N (new, never used) is from Dec 2026.
+    const GRADE = { N: 'new, never used', A: 'like new', B: 'used, works well', C: 'visible wear', D: 'not working' };
+    const grade = (g) => (GRADE[g] ? `grade ${g}, ${GRADE[g]}` : `grade ${g}`);
     // The shadow offer is the figure of the asking-price rule that was NOT
     // live for that evaluation (services/outcome_service.py). Blend is live
     // since 30 Nov 2026, so new rows hold the cap-only figure; rows from before
@@ -186,7 +191,7 @@
         const cur = v.currency;
         const facts = [`${v.photos || 0} ${v.photos === 1 ? 'photo' : 'photos'}`];
         if (v.age_years != null) facts.push(`${esc(v.age_years)} years old`);
-        if (v.condition_grade) facts.push(`grade ${esc(v.condition_grade)}`);
+        if (v.condition_grade) facts.push(esc(grade(v.condition_grade)));
         if (v.size) facts.push(esc(v.size));
         return `<article class="o-item e-item" data-id="${esc(v.session_id)}" data-cur="${esc(cur)}">
             <div>
@@ -294,7 +299,7 @@
                 <dt>Customer saw</dt><dd>${v.offer_shown != null ? esc(money(v.offer_shown, cur)) : 'No figure. Sent to a person.'}</dd>
                 <dt>${esc(shadowLabel(((d.snapshot || {}).shadow || {}).holds))}</dt><dd>${esc(money(v.shadow_offer, cur))} <span class="o-item-sub">(never shown to the customer)</span></dd>
                 <dt>New price</dt><dd>${esc(money(v.new_price, cur))}</dd>
-                <dt>Item</dt><dd>${esc([v.age_years != null ? v.age_years + ' years old' : '', v.condition_grade ? 'grade ' + v.condition_grade : '', v.size || ''].filter(Boolean).join(', '))}</dd>
+                <dt>Item</dt><dd>${esc([v.age_years != null ? v.age_years + ' years old' : '', v.condition_grade ? grade(v.condition_grade) : '', v.size || ''].filter(Boolean).join(', '))}</dd>
                 <dt>Confidence</dt><dd>${v.confidence != null ? Math.round(v.confidence) : ''}</dd>
                 <dt>Customer</dt><dd>${esc(v.customer_name || '')}${v.customer_phone ? `, <a href="tel:+${esc(v.customer_phone)}">${esc(phone(v.customer_phone))}</a>` : ''}</dd>
                 ${o.accepted_amount != null ? `<dt>Accepted at</dt><dd>${esc(money(o.accepted_amount, cur))}</dd>` : ''}
@@ -325,7 +330,7 @@
                         <div><label for="aResult">Result</label>
                             <select id="aResult" name="result"><option value="pass">Passed</option><option value="repriced">Passed at a new price</option><option value="failed">Failed</option></select></div>
                         <div><label for="aGrade">Grade as inspected</label>
-                            <select id="aGrade" name="grade"><option value="">Not graded</option><option>A</option><option>B</option><option>C</option><option>D</option></select></div>
+                            <select id="aGrade" name="grade"><option value="">Not graded</option><option value="N">N, new and unused</option><option>A</option><option>B</option><option>C</option><option>D</option></select></div>
                         <div><label for="aWorking">Does it work?</label>
                             <select id="aWorking" name="working"><option value="">Not checked</option><option value="yes">Yes</option><option value="no">No</option></select></div>
                         <div><label for="aModel">Is the model as stated?</label>

@@ -220,10 +220,12 @@ def calls(monkeypatch):
 
 
 def _req(country: str, **kw) -> EvaluateRequest:
+    # A cosmetic chip that changes nothing. It was "Dents" until 3 Dec 2026,
+    # when dents, rust or stains started sending an item to a person.
     body = dict(
         category="refrigerator", brand="Samsung", model="RT34K5532S8",
         age_years=2, condition_grade="B", condition_score=70,
-        defects=[{"type": "cosmetic_dent", "description": "Dents", "severity": "medium"}],
+        defects=[{"type": "cosmetic_scratch", "description": "Scratches", "severity": "medium"}],
         seller_asking_price=None, seller_name="Test Seller",
         seller_phone={"KE": "0712345678", "UG": "0772123456", "NG": "08031234567"}[country],
         image_urls=[], image_data=[],

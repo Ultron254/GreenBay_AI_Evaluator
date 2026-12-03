@@ -316,10 +316,13 @@ class EvaluateRequest(BaseModel):
     condition_grade: str = Field(
         ...,
         max_length=20,
-        description="A / B / C / D or Excellent / Good / Fair / Poor",
+        description="N (new, never used) / A / B / C / D or Excellent / Good / Fair / Poor",
     )
     condition_score: float = Field(..., ge=0, le=100, description="Numeric condition 0-100")
     defects: list[DefectItem] = Field(default_factory=list, max_length=20)
+    # Dec 2026: the wizard's "Any dents, rust or stains?". True sends the item
+    # to a person. Optional and additive: clients that omit it are unaffected.
+    visible_wear: bool = Field(False, description="The seller reports dents, rust or stains")
     seller_asking_price: float | None = Field(None, ge=0, le=50_000_000, description="What the seller wants (KES)")
     seller_name: str | None = Field(None, max_length=200, description="Seller's full name")
     seller_phone: str = Field(

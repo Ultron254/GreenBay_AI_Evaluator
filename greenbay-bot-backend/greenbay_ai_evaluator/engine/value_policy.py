@@ -9,7 +9,8 @@
     age     1.00 up to six months, then exp(-k x (age - 0.5)) to year 3, then k_old a year
     level   (new price / reference price) ^ -e, limited to 0.60 .. 1.45: the dearer the
             item, the smaller the share of new it is paid
-    cond    like new 1.10, standard 1.00, visible wear 0.80 (grade A / B / C)
+    cond    like new 1.10, standard 1.00, visible wear 0.80 (grade A / B / C);
+            new and never used 1.25 (grade N, owner's decision of 3 Dec 2026)
 
 In the old engine's terms this is "resale value x acquisition ratio" with ONE ratio,
 0.72 of the expected list price (the 1.39 mark-up staff already apply), for every
@@ -49,6 +50,11 @@ WHERE THE NUMBERS COME FROM (audit-2026-11-22/pricing_policy_proposal.md, sectio
   Condition 1.10 / 1.00 / 0.80: staff pay 80% of asking for like-new against 73% (n 19
   and 110); worn x 0.95 [0.74, 1.20] on 7 records; IKEA's schedule is 22 to 29% a grade.
   Low confidence: GreenBay has almost no priced records of worn items.
+  New and never used x 1.25 (owner, 3 Dec 2026): of 14 new and unused items in the
+  team's WhatsApp group the team bought 8, paying 58 to 70% of new, far above what
+  like new earns (audit-2026-11-22/whatsapp_pricing_analysis.md, sections 2.6 and 4).
+  In the same group 15 of 26 items with dents, rust or stains were refused and 3
+  bought, so visible wear goes to a person (offer_engine); C prices the guide figure.
   Brand: every multiplier 1.00. Mika x 0.98 [0.84, 1.14] and Von x 1.01 against the old
   0.82 and 0.85; Samsung x 0.95 against the old 1.10. A budget brand's new price is
   already low; discounting it again charged the customer twice.
@@ -86,7 +92,9 @@ PRESETS: dict[str, dict[str, Any]] = {
         "small_kitchen":   (0.25, 0.15, 0.30, 5000),
         "other":           (0.35, 0.12, 0.30, 30000),
         "k_old": 0.15,          # yearly loss after year 3 (None = same as k)
-        "grade": {"A": 1.10, "B": 1.00, "C": 0.80},
+        # N: new, never used (still boxed or never installed). The same 1.25 in
+        # every preset: it is the owner's figure, not a contested parameter.
+        "grade": {"N": 1.25, "A": 1.10, "B": 1.00, "C": 0.80},
         "ask_share": 0.77,      # what staff pay as a share of the asking price
         "ask_weight": 0.60,     # weight of the asking-price signal in the blend
         "low_ask_share": 1.00,  # share of the ask paid when the ask is at or below our value
@@ -101,7 +109,7 @@ PRESETS["conservative"].update({
     for c, v in PRESETS["recommended"].items() if isinstance(v, tuple)
 })
 PRESETS["conservative"].update(
-    {"grade": {"A": 1.05, "B": 1.00, "C": 0.75}, "ceiling": 1.10, "low_ask_share": 0.90, "k_old": 0.18}
+    {"grade": {"N": 1.25, "A": 1.05, "B": 1.00, "C": 0.75}, "ceiling": 1.10, "low_ask_share": 0.90, "k_old": 0.18}
 )
 PRESETS["conservative"]["tv_monitor"] = (0.49, 0.15, 0.05, 40000)
 # generous: 8% higher level, weaker price-level effect (market evidence), TVs at what staff pay today
@@ -110,7 +118,7 @@ PRESETS["generous"].update({
     c: (round(v[0] * 1.08, 3), v[1], max(v[2] - 0.15, 0.05), v[3])
     for c, v in PRESETS["recommended"].items() if isinstance(v, tuple)
 })
-PRESETS["generous"].update({"grade": {"A": 1.18, "B": 1.00, "C": 0.82}, "ceiling": 1.30, "k_old": None})
+PRESETS["generous"].update({"grade": {"N": 1.25, "A": 1.18, "B": 1.00, "C": 0.82}, "ceiling": 1.30, "k_old": None})
 PRESETS["generous"]["tv_monitor"] = (0.61, 0.10, 0.05, 40000)
 
 PRESET_NAMES: tuple[str, ...] = tuple(PRESETS)
@@ -125,7 +133,14 @@ LIST_PRICE_SHARE: float = 0.72
 LEVEL_MIN, LEVEL_MAX = 0.60, 1.45
 
 # Ceiling on the value target as a share of new, by grade, any category.
-NEW_PRICE_CAP: dict[str, float] = {"A": 0.70, "B": 0.65, "C": 0.55}
+# N (new, never used): 0.75. The team paid 58 to 70% of new for the 8 new and
+# unused items it bought out of 14 offered (WhatsApp group analysis, 22 Nov 2026,
+# sections 2.6 and 4); 0.75 leaves room above the top of that range and no more.
+# The per-category ceiling on the offer (NEW_PRICE_CEILING) still applies on top.
+NEW_PRICE_CAP: dict[str, float] = {"N": 0.75, "A": 0.70, "B": 0.65, "C": 0.55}
+
+# Grade N over this age goes to a person: an unused item that old is unusual.
+UNUSED_MAX_AGE_YEARS: float = 2.0
 
 # Final safety net: the offer as a share of new, whatever the asking price says. Staff
 # paid over 0.70 of new on 3 of 57 purchases; under this policy the ceiling binds on 3 of
@@ -263,8 +278,8 @@ def category_row(category: str | None, preset: str = DEFAULT_PRESET,
 
 
 def condition_multiplier(grade: str | None, preset: str = DEFAULT_PRESET) -> float:
-    """1.10 / 1.00 / 0.80 for A / B / C. Grade D is not priced: the visible-wear figure
-    is used for the indication a person sees."""
+    """1.25 / 1.10 / 1.00 / 0.80 for N / A / B / C. Grade D is not priced: the
+    visible-wear figure is used for the indication a person sees."""
     grades = PRESETS[preset_name(preset)]["grade"]
     return float(grades.get(str(grade or "").upper().strip(), grades["C"]))
 
@@ -552,9 +567,116 @@ def fault_guide_share(category: str | None) -> float:
 
 
 # ---------------------------------------------------------------------------
+# Visible wear: dents, rust or stains (owner's decision of 3 Dec 2026)
+# ---------------------------------------------------------------------------
+# The team refused 15 of 26 such items and bought 3 (WhatsApp group analysis,
+# 22 Nov 2026), so the engine makes no offer on its own: a person decides, and
+# the guide figure is priced at grade C. Light scratches alone are not wear here.
+VISIBLE_WEAR = "visible_wear"
+# Type keys a seller (or an older client's chip) sends for dents, rust or stains.
+_WEAR_TYPES = frozenset({
+    VISIBLE_WEAR, "cosmetic_dent", "dent", "dents", "heavy_dent", "rust", "rusted", "rusty",
+    "corrosion", "stain", "stains", "staining",
+})
+# "stainless" and "trusted" do not match: the word must end where the pattern ends.
+_WEAR_WORD = re.compile(r"\b(dent(?:s|ed)?|rust(?:s|ed|y|ing)?|corro(?:sion|ded)|stain(?:s|ed|ing)?)\b")
+# A clause ends at a full stop, a semicolon, or a word that turns the sentence round.
+_CLAUSE_BREAK = re.compile(
+    r"[.;!?\n]|\b(?:but|however|although|though|except|apart from|other than|yet|whereas|while)\b"
+)
+_WEAR_NEGATOR = re.compile(
+    r"\b(?:no|not|none|without|free of|free from|zero|never|nor|isn't|is not|aren't|are not|"
+    r"doesn't|does not|n't)\b"
+)
+_SEEN = r"(?:visible|present|seen|found|observed|detected|noted|evident|apparent)"
+# The rest of a negated list after the word: ", scratches, rust or discoloration
+# are visible". A word followed by anything else ("rust on the base") is a new
+# statement, not the next item of the list.
+_LIST_TAIL = r"(?:\s*(?:,|\bor\b|\band\b|\bnor\b)\s*(?:any\s+)?[a-z]+(?:\s[a-z]+)?)*"
+_ENDS_NEGATED_LIST = re.compile(rf"^{_LIST_TAIL}\s*(?:(?:is|are|was|were)\s+)?(?:{_SEEN}\b|$)")
+# A negation straight after the word: "rust-free", "dents: none", "rust is not visible".
+_WEAR_NEGATED_AFTER = re.compile(
+    rf"^(?:\s*-?\s*free\b|{_LIST_TAIL}\s*(?::\s*none\b|none\s+{_SEEN}\b|"
+    rf"(?:is|are|was|were)\s+not\s+{_SEEN}\b|(?:isn't|aren't|wasn't|weren't)\s+{_SEEN}\b))"
+)
+_NEGATION_REACH = 60    # characters back from the word, within its clause
+
+
+def _clause_around(blob: str, start: int, end: int) -> tuple[str, str]:
+    """(the clause before the word, the clause after it)."""
+    before = blob[:start]
+    breaks = list(_CLAUSE_BREAK.finditer(before))
+    before = before[breaks[-1].end():] if breaks else before
+    after = blob[end:]
+    stop = _CLAUSE_BREAK.search(after)
+    return before[-_NEGATION_REACH:], (after[:stop.start()] if stop else after)
+
+
+def mentions_visible_wear(text: str | None) -> bool:
+    """True when free text reports a dent, rust or a stain that is not negated.
+
+    "Dent on the left door" and "rust spots near the hinge" count; "no dents,
+    scratches, rust or discoloration are visible", "free of rust", "rust-free",
+    "dents: none" and "stainless steel" do not. A negation reaches across commas
+    only along a list: in "no handle, rust on the base" the rust is reported."""
+    blob = str(text or "").lower().replace("_", " ")
+    for hit in _WEAR_WORD.finditer(blob):
+        before, after = _clause_around(blob, hit.start(), hit.end())
+        negators = list(_WEAR_NEGATOR.finditer(before))
+        if negators:
+            between = before[negators[-1].end():]
+            if "," not in between or _ENDS_NEGATED_LIST.search(after):
+                continue
+        if _WEAR_NEGATED_AFTER.search(after):
+            continue
+        return True
+    return False
+
+
+def reports_visible_wear(defect: dict[str, Any]) -> bool:
+    """True when one defect entry reports dents, rust or stains.
+
+    The seller's own entries count by their type key (the wizard's "Any dents, rust
+    or stains?" answer, an older client's Dents or Rust chip) or by what a typed note
+    says. The vision model's entries count only at medium or high severity, by what
+    the description says, or by the type key when the description names no wear.
+    """
+    dtype = re.sub(r"[\s\-]+", "_", str(defect.get("type") or "").lower().strip())
+    text = str(defect.get("description") or "")
+    if str(defect.get("source") or "").lower() == "vision":
+        if str(defect.get("severity") or "").lower().strip() not in ("medium", "high"):
+            return False
+        if _WEAR_WORD.search(text.lower().replace("_", " ")):
+            return mentions_visible_wear(text)
+        return dtype in _WEAR_TYPES
+    return dtype in _WEAR_TYPES or mentions_visible_wear(text)
+
+
+# ---------------------------------------------------------------------------
 # Condition grade: the seller's and the photos'
 # ---------------------------------------------------------------------------
-_GRADE_RANK = {"A": 0, "B": 1, "C": 2, "D": 3}
+# N is "new, never used" (still boxed or never installed), above A.
+_GRADE_RANK = {"N": -1, "A": 0, "B": 1, "C": 2, "D": 3}
+GRADES: tuple[str, ...] = ("N", "A", "B", "C", "D")
+GRADE_WORDS: dict[str, str] = {
+    "N": "new, never used", "A": "like new", "B": "used, works well",
+    "C": "visible wear, fully working", "D": "not working",
+}
+
+
+def legacy_grade(grade: str | None) -> str:
+    """The grade as a letter from A to D, for a consumer that knows no other:
+    N (new, never used) is read as A. Anything unknown is returned as it came."""
+    g = str(grade or "").upper().strip()
+    return "A" if g == "N" else g
+
+
+def grade_label(grade: str | None) -> str:
+    """'N (new, never used)', 'B (used, works well)': the letter with its words.
+    Anything that is not a grade letter is returned as it came."""
+    raw = str(grade or "").strip()
+    g = raw.upper()
+    return f"{g} ({GRADE_WORDS[g]})" if g in GRADE_WORDS else raw
 
 
 def reconcile_grade(seller_grade: str | None, vision_grade: str | None) -> tuple[str, bool, str]:
@@ -563,6 +685,11 @@ def reconcile_grade(seller_grade: str | None, vision_grade: str | None) -> tuple
     The seller's grade stands unless the photos are TWO grades worse; then the photo
     grade is used for the indication and a person decides. "The worse of two noisy
     opinions" always lowered. The grade is condition only: age is charged by the curve.
+
+    New, never used (N): the photos cannot show that an item was never used, but they
+    can show that it was. When they show any sign of use (a grade below A) the item is
+    priced as like new (A) at most, and the two-grade rule is applied to A. *why* then
+    says so, without a person being needed for that alone.
     """
     seller = str(seller_grade or "").upper().strip()
     vision = str(vision_grade or "").upper().strip()
@@ -570,8 +697,17 @@ def reconcile_grade(seller_grade: str | None, vision_grade: str | None) -> tuple
         seller = "C"
     if vision not in _GRADE_RANK:
         return seller, False, ""
+    claimed_new = seller == "N"
+    if claimed_new and _GRADE_RANK[vision] > _GRADE_RANK["A"]:
+        seller = "A"
     if _GRADE_RANK[vision] - _GRADE_RANK[seller] >= 2:
+        if claimed_new:
+            return vision, True, (f"the seller says new and never used, but the photos look like "
+                                  f"grade {vision}, two grades below like new")
         return vision, True, f"the photos look like grade {vision}, two grades below the seller's {seller}"
+    if claimed_new and seller == "A":
+        return "A", False, ("the seller says new and never used, but the photos show signs of use, "
+                            "so it is priced as like new")
     return seller, False, ""
 
 

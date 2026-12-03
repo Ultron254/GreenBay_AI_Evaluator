@@ -65,6 +65,13 @@ GRADE THE CONDITION YOU CAN SEE, NOT THE AGE:
   Report it as a defect with severity "high" and say plainly what it is.
   Cosmetic wear is severity "low" or "medium"
 
+DEFECTS: list only what you can see. Never add an entry to say that something
+is absent ("no dents visible" is not a defect). Give each one a short type:
+"dent", "rust", "stain", "scratch", "crack", "missing_part", or a plain word.
+For a dent, rust or a stain: severity "low" only for a tiny mark you have to
+look for, "medium" when a buyer would notice it, "high" when it is large or
+spreading. A person checks every item with a medium or high dent, rust or stain.
+
 Return ONLY valid JSON with this schema:
 {
   "brand_detected": "string or null",

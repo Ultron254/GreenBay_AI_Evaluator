@@ -28,6 +28,12 @@ which carries the numbers and the evidence for each:
     (one source up to KES 60,000 new, two agreeing sources above that), the
     item is 5 years old or younger, there is no functional fault and the
     offer is at or under the auto-offer limit; everything else is "review"
+
+7.2.1 (3 Dec 2026, owner's decisions from the WhatsApp group analysis):
+  - dents, rust or stains, from the seller or seen in the photos at medium or
+    high severity, go to a person; the guide figure is priced at grade C
+  - grade N, "new, never used", at 1.25 x the standard figure, capped at 75%
+    of new; an unused item over 2 years old goes to a person
 """
 
 from __future__ import annotations
@@ -35,7 +41,7 @@ from __future__ import annotations
 # Bump by hand whenever pricing behaviour changes. The outcome ledger stamps
 # every evaluation with it (services/outcome_service.engine_version), so
 # outcomes can be compared engine by engine.
-ENGINE_VERSION = "7.2.0-2026-11-30"
+ENGINE_VERSION = "7.2.1-2026-12-03"
 
 from dataclasses import dataclass, field
 from typing import Any
@@ -82,8 +88,11 @@ _CATEGORY_DEPRECIATION_MODIFIERS: dict[str, float] = {
 }
 
 # LEGACY condition multipliers (see the note above). The live ones are
-# value_policy's 1.10 / 1.00 / 0.80.
+# value_policy's 1.25 / 1.10 / 1.00 / 0.80. These know A to C only, so grade
+# N (new, never used, Dec 2026) is read here as A: it reaches the calibrator
+# from the tracker sheet's Condition column.
 CONDITION_FACTORS: dict[str, float] = {
+    "N": 1.00,
     "A": 1.00,
     "B": 0.85,
     "C": 0.70,
@@ -573,9 +582,7 @@ def reconcile_retail_price(
 # ---------------------------------------------------------------------------
 # Main entry point (v7 value policy)
 # ---------------------------------------------------------------------------
-_GRADE_WORDS: dict[str, str] = {
-    "A": "like new", "B": "used, works well", "C": "visible wear, fully working", "D": "not working",
-}
+_GRADE_WORDS: dict[str, str] = vp.GRADE_WORDS
 
 # Confidence the wizard and the outcome ledger read as "the engine priced this
 # on its own" (frontend showResults and outcome_service both test >= 80).
@@ -657,6 +664,14 @@ def compute_valuation(
     # PRICING_PRESET, PRICING_TV_PRESET, ASKING_PRICE_MODE and
     # AUTO_OFFER_MAX_KES. None reads them now, all four together.
     settings: PricingSettings | None = None,
+    # Dec 2026. The seller's answer to "Any dents, rust or stains?". Entries in
+    # *defects* that report them (a Dents or Rust chip, a typed note, the
+    # photos at medium or high severity) count as well.
+    visible_wear: bool = False,
+    # The grade the seller chose, before the photos were compared with it.
+    # None means *condition_grade* is the seller's. Read for grade N only:
+    # an unused item over 2 years old goes to a person whatever the photos say.
+    seller_grade: str | None = None,
 ) -> ValuationResult:
     """Deterministic valuation (v7): the value policy of engine/value_policy.py.
 
@@ -669,9 +684,10 @@ def compute_valuation(
     closed-deal history, brand and photo quality no longer move the price.
 
     The engine shows the figure on its own only when the new price is verified,
-    the item is 5 years old or younger, no functional fault is reported, and
-    the offer is at or under the auto-offer limit. Everything else comes back
-    as decision "review" with the figure attached as an indication for staff.
+    the item is 5 years old or younger, no functional fault and no dents, rust
+    or stains are reported, and the offer is at or under the auto-offer limit.
+    Everything else comes back as decision "review" with the figure attached
+    as an indication for staff.
     """
     cfg = settings or pricing_settings.current()
     preset = vp.preset_name(cfg.preset)
@@ -685,8 +701,9 @@ def compute_valuation(
     pv = price_verification or {}
     brand_key = brand.strip() if brand else ""
     grade_upper = condition_grade.upper().strip() if condition_grade else "C"
-    if grade_upper not in ("A", "B", "C", "D"):
+    if grade_upper not in vp.GRADES:
         grade_upper = "C"
+    seller_upper = str(seller_grade or "").upper().strip() or grade_upper
     age = max(_fnum(age_years), 0.0)
     asking = _fnum(seller_asking_price) if seller_asking_price else 0.0
 
@@ -711,6 +728,10 @@ def compute_valuation(
     defect_details: list[dict[str, Any]] = []
     missing_parts = 0
     faults: list[str] = []
+    # Dents, rust or stains (Dec 2026): never priced on the engine's own. The
+    # seller's word is enough; the photos count at medium or high severity.
+    wear_by_seller = bool(visible_wear)
+    wear_in_photos: list[str] = []
     for defect in defects or []:
         defect_type = str(defect.get("type", "unknown")).lower().replace(" ", "_")
         kind = vp.classify_defect(defect)
@@ -720,11 +741,28 @@ def compute_valuation(
             label = str(defect.get("description") or defect_type).strip()[:80] or defect_type
             if label not in faults:
                 faults.append(label)
+        if vp.reports_visible_wear(defect):
+            if str(defect.get("source") or "").lower() == "vision":
+                seen = str(defect.get("description") or defect_type).strip()[:80] or defect_type
+                seen = seen[:1].lower() + seen[1:]
+                if seen not in wear_in_photos:
+                    wear_in_photos.append(seen)
+            else:
+                wear_by_seller = True
         defect_details.append({
             "type": defect_type, "class": kind,
             "source": str(defect.get("source") or "seller"),
             "deduction_share": 0.0, "deduction": 0.0,
         })
+    wear_found = wear_by_seller or bool(wear_in_photos)
+    wear_told = " and ".join(
+        (["the seller reports dents, rust or stains"] if wear_by_seller else [])
+        + (["the photos show " + "; ".join(wear_in_photos[:2])] if wear_in_photos else [])
+    )
+    grade_before_wear = grade_upper
+    if wear_found and grade_upper in ("N", "A", "B"):
+        # Staff see the guide figure at the visible-wear multiplier.
+        grade_upper = "C"
 
     # -- STEP 3: the policy --------------------------------------------------
     matrix_price = None
@@ -816,10 +854,21 @@ def compute_valuation(
             f"4. Price level: x {b.level_factor:.2f} (a dearer item is paid a smaller share of new; "
             f"this one costs {b.new_price / b.reference_price:.2f} times the reference price)."
         )
+    gm = vp.PRESETS[preset]["grade"]
     t.append(
         f"5. Condition grade {grade_upper}: x {b.condition:.2f} "
-        f"(like new 1.10, used and working 1.00, visible wear 0.80). Brand: no adjustment."
+        f"(new and never used {gm['N']:.2f}, like new {gm['A']:.2f}, used and working {gm['B']:.2f}, "
+        f"visible wear {gm['C']:.2f}). Brand: no adjustment."
     )
+    if seller_upper == "N" and grade_before_wear == "A":
+        t.append("   The seller says new and never used. The photos show signs of use, so it is priced as like new.")
+    if wear_found:
+        t.append(
+            f"   Visible wear: {wear_told}. "
+            + (f"Priced at grade C, not {grade_before_wear}, for the guide figure. "
+               if grade_before_wear != grade_upper else "")
+            + "A person decides."
+        )
     cap_note = (
         f" Held at {b.grade_cap:.0%} of new, the most paid for grade {b.grade}." if b.grade_cap_applied else ""
     )
@@ -1011,6 +1060,15 @@ def compute_valuation(
         what = "; ".join(faults[:3]) if faults else "the item is reported as not working"
         reasons.append(f"a functional fault is reported ({what}): a faulty item is priced by a person")
         guardrails_fired.append("functional_fault")
+    if wear_found:
+        reasons.append(f"{wear_told}: a person decides on an item with visible wear")
+        guardrails_fired.append("visible_wear")
+    if seller_upper == "N" and age > vp.UNUSED_MAX_AGE_YEARS:
+        reasons.append(
+            f"the seller says it is new and never used, but it is {age:g} years old: an unused item "
+            f"over {vp.UNUSED_MAX_AGE_YEARS:g} years old is unusual, so a person checks it"
+        )
+        guardrails_fired.append("unused_over_two_years")
     for extra in person_reasons or []:
         if extra and extra not in reasons:
             reasons.append(str(extra))
@@ -1074,7 +1132,8 @@ def compute_valuation(
         )
         t.append(
             f"WHO DECIDES: the engine. The new price is verified ({sources_ok}), the item is "
-            f"{vp.MAX_AUTO_AGE_YEARS:.0f} years old or younger, no fault is reported, and the offer is "
+            f"{vp.MAX_AUTO_AGE_YEARS:.0f} years old or younger, no fault and no dents, rust or stains are "
+            f"reported, and the offer is "
             f"at or under the {money(auto_limit)} limit."
         )
     else:
