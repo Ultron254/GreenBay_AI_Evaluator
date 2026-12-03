@@ -14,14 +14,19 @@ How a sign-in works
      ID, issuer, expiry). Then, from the VERIFIED claims only:
        - ``email_verified`` must be true;
        - the email's domain must be in STAFF_EMAIL_DOMAINS (greenbay.market);
-       - ``hd``, the Google Workspace domain, must agree with the email when
-         Google sent one. ``hd`` is never trusted on its own, and nothing is
-         ever read from a token that has not been verified;
+       - ``hd``, the Google Workspace domain, must be present and equal to the
+         email's domain (owner's decision of 3 Dec 2026: only GreenBay
+         Workspace accounts). A personal Google account opened with a
+         GreenBay address carries no ``hd`` and is refused. ``hd`` is never
+         trusted on its own, and nothing is ever read from a token that has
+         not been verified;
        - the token must be fresh (issued in the last ten minutes).
   3. The answer sets a cookie: the email and an expiry, signed with
      HMAC-SHA256 under a key derived from SECRET_KEY. HttpOnly, Secure,
-     SameSite=Lax, 30 days, with the ``__Host-`` prefix so no other site on
-     greenbay.market can plant one.
+     SameSite=Lax, 7 days (owner's decision of 3 Dec 2026; it was 30), with
+     the ``__Host-`` prefix so no other site on greenbay.market can plant one.
+     The signed token carries the same expiry, so a cookie kept past its
+     max-age opens nothing.
 
 What protects the cookie
 
@@ -65,7 +70,7 @@ from loguru import logger
 from greenbay_ai_evaluator.api import security
 
 SESSION_COOKIE = "__Host-gb_staff"
-SESSION_DAYS = 30
+SESSION_DAYS = 7
 SESSION_MAX_AGE = SESSION_DAYS * 24 * 3600
 DEFAULT_STAFF_DOMAINS = ("greenbay.market",)
 MIN_SECRET_LENGTH = 32
@@ -84,6 +89,10 @@ PUBLIC_SECRET_VALUES = frozenset({
 })
 
 NOT_SET_UP = "Google sign-in is not set up yet."
+NOT_WORKSPACE = (
+    "Sign in with your GreenBay Google Workspace account. "
+    "This Google account is not part of GreenBay's Workspace."
+)
 
 # The two staff pages and the one Content-Security-Policy they are served
 # with (app/main.py sets it as a header on these two paths). It is the pages'
@@ -333,6 +342,10 @@ def verify_google_credential(credential: str, now: float | None = None) -> str:
         logger.warning(f"Staff sign-in: refused, {domain or 'no domain'} is not a staff domain")
         raise StaffAuthError(
             403, "Use your GreenBay email to sign in. That account is not a GreenBay account.")
+    if not hosted:
+        # A verified GreenBay address on a personal Google account: not ours.
+        logger.warning(f"Staff sign-in: refused, {domain} account is not in a Google Workspace")
+        raise StaffAuthError(403, NOT_WORKSPACE)
     return email
 
 

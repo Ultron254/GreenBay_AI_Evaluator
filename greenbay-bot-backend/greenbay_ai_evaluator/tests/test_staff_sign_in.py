@@ -7,8 +7,10 @@ What this locks down:
 
 1. A Google ID token is verified on the server and only then believed: the
    audience, the issuer, a verified email, a staff domain, a fresh token.
-   The ``hd`` claim is never trusted on its own.
-2. The session cookie: signed, HttpOnly, Secure, SameSite=Lax, 30 days. An
+   The ``hd`` claim is never trusted on its own, and since 3 Dec 2026 it
+   must be there: only GreenBay Workspace accounts sign in.
+2. The session cookie: signed, HttpOnly, Secure, SameSite=Lax, 7 days (30
+   until 3 Dec 2026), in the cookie and in the signed token alike. An
    expired or tampered cookie, or one signed with another secret, is nobody.
 3. No real secret, no sessions.
 4. A cookie is ambient, so a request it authenticates must come from our own
@@ -153,19 +155,19 @@ class TestGoogleToken:
         assert google["calls"] == [("a-google-id-token-from-the-browser", CLIENT_ID)]
         assert client.get("/tradein/staff/me").json() == {"signed_in": True, "via": "session", "email": STAFF}
 
-    def test_the_cookie_is_signed_httponly_secure_lax_for_30_days(self, client):
+    def test_the_cookie_is_signed_httponly_secure_lax_for_7_days(self, client):
         header = _cookie_header(_sign_in(client))
         assert header.startswith(f"{COOKIE}=v1.")
         flags = [p.strip().lower() for p in header.split(";")[1:]]
         assert "httponly" in flags and "secure" in flags and "samesite=lax" in flags and "path=/" in flags
-        assert f"max-age={30 * 24 * 3600}" in flags
+        assert f"max-age={7 * 24 * 3600}" in flags
         assert not any(f.startswith("domain=") for f in flags)   # host-only, as __Host- requires
         assert COOKIE.startswith("__Host-")
         # The email is in the cookie in the clear, and the secret is nowhere in it.
         value = header.split(";")[0].split("=", 1)[1]
         assert SECRET not in value and ADMIN_KEY not in value
         payload = json.loads(base64.urlsafe_b64decode(value.split(".")[1] + "=="))
-        assert payload["e"] == STAFF and payload["exp"] - payload["iat"] == 30 * 24 * 3600
+        assert payload["e"] == STAFF and payload["exp"] - payload["iat"] == 7 * 24 * 3600
 
     def test_wrong_audience_is_refused_by_the_verifier(self, client, google):
         # google-auth raises ValueError when the token was issued for another app.
@@ -206,9 +208,23 @@ class TestGoogleToken:
         assert "GreenBay email" in r.json()["detail"]
         assert client.get("/tradein/admin/outcomes/queue").status_code == 403
 
-    def test_a_greenbay_email_without_a_workspace_claim_is_accepted(self, client, google):
-        # The verified email decides. hd is checked when Google sends it.
-        google["claims"] = _claims(hd=None)
+    @pytest.mark.parametrize("hd", [None, ""])
+    def test_a_greenbay_email_without_a_workspace_claim_is_refused(self, client, google, hd):
+        # Owner's decision of 3 Dec 2026: only GreenBay Workspace accounts. A
+        # personal Google account opened with a GreenBay address is verified
+        # by Google but has no hd.
+        google["claims"] = _claims(hd=hd)
+        r = _sign_in(client)
+        assert r.status_code == 403 and COOKIE not in _cookie_header(r)
+        detail = r.json()["detail"]
+        assert detail == staff_auth.NOT_WORKSPACE and "Workspace" in detail and EM_DASH not in detail
+        assert client.get("/tradein/staff/me").status_code == 401
+
+    def test_a_workspace_account_on_a_staff_domain_signs_in(self, client, google):
+        google["claims"] = _claims(hd="greenbay.market")
+        assert _sign_in(client).status_code == 200
+        # hd must equal the email's domain, and both must be staff domains
+        google["claims"] = _claims(hd="GreenBay.Market")
         assert _sign_in(client).status_code == 200
 
     def test_case_does_not_matter_and_more_domains_can_be_allowed(self, client, google, monkeypatch):
@@ -284,15 +300,17 @@ class TestSessionCookie:
         token = staff_auth.sign_session(STAFF)
         assert staff_auth.read_session(token) == STAFF
 
-    def test_it_lasts_30_days_and_not_a_second_more(self, signed_in_env):
+    def test_it_lasts_7_days_and_not_a_second_more(self, signed_in_env):
+        assert staff_auth.SESSION_DAYS == 7 and staff_auth.SESSION_MAX_AGE == 7 * 24 * 3600
         start = 1_800_000_000
         token = staff_auth.sign_session(STAFF, now=start)
-        assert staff_auth.read_session(token, now=start + 30 * 24 * 3600 - 1) == STAFF
-        assert staff_auth.read_session(token, now=start + 30 * 24 * 3600) is None
-        assert staff_auth.read_session(token, now=start + 31 * 24 * 3600) is None
+        assert staff_auth.read_session(token, now=start + 7 * 24 * 3600 - 1) == STAFF
+        assert staff_auth.read_session(token, now=start + 7 * 24 * 3600) is None
+        assert staff_auth.read_session(token, now=start + 8 * 24 * 3600) is None
+        assert staff_auth.read_session(token, now=start + 29 * 24 * 3600) is None   # was still valid at 30 days
 
     def test_an_expired_cookie_opens_nothing(self, client, signed_in_env):
-        old = staff_auth.sign_session(STAFF, now=time.time() - 31 * 24 * 3600)
+        old = staff_auth.sign_session(STAFF, now=time.time() - 8 * 24 * 3600)
         client.cookies.set(COOKIE, old)
         assert client.get("/tradein/staff/me").status_code == 401
         assert client.get("/tradein/admin/outcomes/queue").status_code == 403
@@ -393,7 +411,7 @@ class TestSecretIsRequired:
         monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "")
         cfg = client.get("/tradein/staff/config").json()
         assert cfg == {"google_sign_in": False, "google_client_id": "", "domains": ["greenbay.market"],
-                       "message": "Google sign-in is not set up yet.", "session_days": 30}
+                       "message": "Google sign-in is not set up yet.", "session_days": 7}
         assert _sign_in(client).status_code == 503
 
     def test_the_config_route_gives_the_client_id_and_no_secret(self, client):
