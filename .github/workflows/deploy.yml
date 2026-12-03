@@ -284,13 +284,24 @@ jobs:
             # nginx.conf is bind-mounted read-only, so a changed config only
             # takes effect on reload. Without this the CSP / GA4 / frame-ancestors
             # headers stay on whatever was loaded whenever nginx last started.
+            # It is a SINGLE-FILE bind mount, though: git replaces the file
+            # (a new inode) and a running container keeps the old one, so an
+            # `nginx -t` or `reload` inside it reads the OLD config and
+            # "succeeds" without changing anything (the 3 Dec 2026 staff-page
+            # CSP sat unloaded this way). Test the new file in a throwaway
+            # container with the same mounts, then recreate nginx so it mounts
+            # the file as it is now.
             echo "=== Reloading nginx so config changes take effect ==="
-            if sudo docker compose exec -T nginx nginx -t < /dev/null; then
-              sudo docker compose exec -T nginx nginx -s reload < /dev/null || \
+            if sudo docker compose run --rm --no-deps -T nginx nginx -t < /dev/null; then
+              sudo docker compose up -d --no-deps --force-recreate nginx < /dev/null || \
                 sudo docker compose restart nginx || true
+              sleep 3
             else
               echo "::warning::nginx config test FAILED; left the running config in place."
             fi
+            echo "=== Staff page headers (must allow Google sign-in) ==="
+            curl -skI -H "Host: evaluate.greenbay.market" https://localhost/app/evaluations-ops.html \
+              | grep -iE "content-security-policy" || echo "::warning::no CSP on the staff page"
 
             echo "=== Security headers now being served ==="
             curl -sI http://localhost/ | grep -iE "content-security-policy|x-frame-options|strict-transport" || \
