@@ -26,6 +26,7 @@ from greenbay_ai_evaluator.api.security import (
     verify_admin_key,
     verify_readonly_or_admin_key,
 )
+from greenbay_ai_evaluator.api.staff_auth import Staff, staff_or_none
 from greenbay_ai_evaluator.api.schemas import (
     AcceptOfferResponse,
     CounterRequest,
@@ -46,7 +47,7 @@ from greenbay_ai_evaluator.api.schemas import (
 )
 from greenbay_ai_evaluator.config import (
     CONDITION_GRADE_MAP,
-    LOCAL_PRICING_CONFIDENCE_CAP,
+    PICKUP_WHATSAPP,
     get_currency_config,
     local_units_per_kes,
     normalise_country,
@@ -65,6 +66,7 @@ from greenbay_ai_evaluator.engine.offer_engine import (
     compute_valuation,
     reconcile_retail_price,
 )
+from greenbay_ai_evaluator.engine.value_policy import grade_label, reconcile_grade
 from greenbay_ai_evaluator.services.reference_data_service import (
     lookup_matrix,
     lookup_sales_stock,
@@ -105,6 +107,8 @@ from greenbay_ai_evaluator.services.airtable_service import (
 )
 
 from greenbay_ai_evaluator.partners import service as partner_service
+# Outcome ledger (v6.5): offer-time snapshot, shadow offer, customer decisions.
+from greenbay_ai_evaluator.services import outcome_service
 
 evaluator_router = APIRouter()
 
@@ -1800,7 +1804,27 @@ _SIZE_UNIT_BY_CATEGORY: dict[str, str] = {
 }
 
 
-def _infer_size_from_text(category: str, *texts: str) -> tuple[float | None, str | None]:
+_COMMON_TV_INCHES = frozenset({
+    19, 22, 24, 28, 32, 39, 40, 42, 43, 48, 49, 50, 55, 58, 60, 65, 70, 75, 77,
+    80, 82, 83, 85, 86, 98, 100,
+})
+
+
+def identity_blank(value: Any) -> bool:
+    """True when a brand or model value carries no information.
+
+    The wizard sends the string "Unknown" when the label was not read, and
+    "Unknown" is truthy: every `if not req.brand` check treated it as a real
+    brand, so photo-read brands and models were never filled in.
+    """
+    return str(value or "").strip().lower() in (
+        "", "unknown", "unkown", "n/a", "na", "none", "null", "not sure", "other", "-",
+    )
+
+
+def _infer_size_from_text(
+    category: str, *texts: str, code_texts: tuple[str, ...] | None = None,
+) -> tuple[float | None, str | None]:
     """Best-effort size inference from model number / vision text / titles.
 
     Returns (value, unit) or (None, None). Category-aware so we don't, e.g.,
@@ -1822,11 +1846,23 @@ def _infer_size_from_text(category: str, *texts: str) -> tuple[float | None, str
             v = float(m.group(1))
             if 14 <= v <= 120:
                 return v, "inch"
-        # leading 2-digit token in a model code, e.g. 43S5K, 55T6C, UA55
-        for m in _re.finditer(r'\b[a-z]{0,3}(\d{2,3})[a-z0-9]*\b', blob):
-            v = float(m.group(1))
-            if 19 <= v <= 100:  # plausible TV diagonal
-                return v, "inch"
+        # Then the diagonal inside a model code: UA55TU8000, 43A4K, HTC4388FS,
+        # VP8843S, L3260KN. Only model codes are searched, and only for sizes
+        # TVs are actually sold in: scanning every sentence for any two digits
+        # read "60Hz" as a 60 inch TV and "100% functional" as 100 inches.
+        codes = code_texts if code_texts is not None else texts
+        for code in codes:
+            token = _re.sub(r"[^a-z0-9]", "", str(code or "").lower())
+            if identity_blank(code) or not _re.search(r"[a-z]", token):
+                continue
+            digits = _re.search(r"\d{2,}", token)
+            if not digits:
+                continue
+            run = digits.group(0)
+            for i in range(len(run) - 1):
+                v = int(run[i:i + 2])
+                if v in _COMMON_TV_INCHES:
+                    return float(v), "inch"
     elif unit == "kg":
         m = _re.search(r'(\d{1,2}(?:\.\d)?)\s*kg', blob)
         if m:
@@ -1840,6 +1876,55 @@ def _infer_size_from_text(category: str, *texts: str) -> tuple[float | None, str
             if 30 <= v <= 1000:
                 return v, "litre"
     return None, None
+
+
+# Rust, corrosion and dents are not grounds to reject any more (3 Dec 2026):
+# dents, rust or stains go to a person (value_policy.reports_visible_wear).
+_SERIOUS_DAMAGE = _re.compile(r"\b(major cracks?)\b")
+_NEGATED = _re.compile(
+    r"\b(no|not|none|without|free of|free from|zero|never|isn't|is not|aren't|doesn't|does not|n't)\b"
+    r"[^.;,]{0,40}$"
+)
+
+
+def _reports_serious_damage(defect: dict) -> bool:
+    """True when a defect entry reports a major crack.
+
+    Low-severity entries and negated mentions ("no major cracks") do not count.
+    """
+    text = str(defect.get("description") or "").lower()
+    severity = str(defect.get("severity") or "").lower()
+    if severity == "low":
+        return False
+    for hit in _SERIOUS_DAMAGE.finditer(text):
+        if not _NEGATED.search(text[:hit.start()]):
+            return True
+    return False
+
+
+_SIZE_BOUNDS: dict[str, tuple[float, float]] = {
+    "inch": (14, 120), "kg": (3, 25), "litre": (30, 1000),
+}
+
+
+def _vision_size(vision_result: dict | None, category: str) -> tuple[float, str] | None:
+    """(value, unit) the vision model read for this category, if plausible."""
+    if not vision_result:
+        return None
+    unit = _SIZE_UNIT_BY_CATEGORY.get((category or "").lower().strip())
+    if not unit:
+        return None
+    try:
+        value = float(vision_result.get("size_value") or 0)
+    except (TypeError, ValueError):
+        return None
+    said = str(vision_result.get("size_unit") or "").lower().strip()
+    said = {"inches": "inch", "in": "inch", "litres": "litre", "liters": "litre",
+            "liter": "litre", "l": "litre", "kgs": "kg"}.get(said, said)
+    low, high = _SIZE_BOUNDS[unit]
+    if said != unit or not (low <= value <= high):
+        return None
+    return value, unit
 
 
 # ---------------------------------------------------------------------------
@@ -2059,6 +2144,7 @@ def _pulse_airtable_fields(vs: ValuationSession) -> dict[str, Any]:
         if value:
             out[column] = str(value)
     out.update(partner_service.airtable_fields(vs))
+    out.update(outcome_service.airtable_fields(vs))  # OUTCOME LEDGER: Engine Version column
     return out
 
 
@@ -2309,11 +2395,15 @@ def _enrich_justification(
     else:
         lines.append("Size: UNKNOWN — could not be provided or inferred (lowers confidence)")
 
-    # Reference data that drove the base value
+    # Reference data. Since the Nov 2026 value policy none of it is the base of
+    # the price: the value comes from the new price, and a matrix row for the
+    # same model is weak evidence the trace above accounts for.
     if reference_source:
-        lines.append(f"Base value reference: {reference_source}")
+        lines.append(
+            f"GreenBay reference data: {reference_source} (evidence only; the value comes from the new price)"
+        )
     else:
-        lines.append("Base value reference: external research / reconciled retail (no GreenBay match)")
+        lines.append("GreenBay reference data: no row for this item; the value comes from the new price")
 
     # New-price verification + Gemini sources
     pv = price_verification or {}
@@ -2381,11 +2471,43 @@ def _policy_snapshot(policy: PricingPolicy) -> dict:
 # ---------------------------------------------------------------------------
 # POST /evaluate
 # ---------------------------------------------------------------------------
+# What a customer is told when a person decides: no figure, no range, no
+# confidence score and no reply time. The wizard has its own wording with the
+# market's name and the customer's phone number; this is the API's.
+REVIEW_CUSTOMER_MESSAGE = (
+    "A specialist on our team will look at your item, confirm your offer and call you. "
+    "You can also message us on WhatsApp."
+)
+NO_OFFER_TO_ACCEPT = (
+    "Our team is confirming the offer for this item and will call you. "
+    "There is no offer to accept yet."
+)
+
+
+# Decisions whose stored reason is written for the customer and names no figure.
+_CUSTOMER_WORDED_DECISIONS = frozenset({"reject", "redirect_to_agents"})
+
+
+def _customer_reason(decision: str | None, stored_reason: str | None, figure_shown: bool) -> str:
+    """The reason text a browser may receive.
+
+    When the customer was shown the offer, the engine's reason is theirs to
+    read. When a person decides, the engine's reason names the indicative
+    figure and the price sources, so the plain message goes out instead,
+    whatever the stored decision has since become (talking to the team
+    rewrites it). A turned-down item and a hand-over to our agents keep their
+    text, which is written for the customer and carries no figure."""
+    if figure_shown or (decision or "").strip().lower() in _CUSTOMER_WORDED_DECISIONS:
+        return stored_reason or ""
+    return REVIEW_CUSTOMER_MESSAGE
+
+
 @evaluator_router.post("/evaluate", response_model=EvaluateResponse)
 def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
     """Create a deterministic valuation for a trade-in submission."""
     eval_s3_keys: list[str] = []
     s3_configured_for_airtable = False
+    timer = outcome_service.StageTimer()  # OUTCOME LEDGER: wall-clock time per stage
     try:
         # 0. Partner site (/mika, /vision-plus): is this item accepted there,
         # and where did the lead come from? Refuses with 422 before pricing.
@@ -2395,13 +2517,16 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         policy = _load_policy(req.category, db)
         policy_data = _policy_to_data(policy)
 
-        # 2. Normalize condition grade
+        # 2. Normalize condition grade (N is new, never used)
         grade = CONDITION_GRADE_MAP.get(req.condition_grade.lower().strip(), "C")
+        seller_grade = grade
 
         # 2b. Market. Every reference source below except the internet new-price
         # lookup holds Kenyan shilling figures, so a Uganda or Nigeria
         # evaluation skips them and prices from a local-currency lookup plus
-        # the shared maths. See config.KES_REFERENCE_MARKETS.
+        # the same value policy, its KES limits converted. The flow is the same
+        # in every market: the engine's own conditions decide whether the
+        # customer is shown an offer. See config.KES_REFERENCE_MARKETS.
         req_country = normalise_country(getattr(req, "country", "KE"))
         kes_reference = uses_kes_reference_data(req_country)
         local_per_kes = local_units_per_kes(req_country)
@@ -2432,6 +2557,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 sources_breakdown={"historical": 0, "shopify": 0, "expert": 0},
             )
 
+        timer.lap("setup")  # OUTCOME LEDGER timing
+
         # 3b. Run vision analysis if photos were submitted
         vision_result = None
         vision_unavailable = False
@@ -2450,8 +2577,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                             analyze_images(
                                 images_base64=req.image_data[:8],
                                 category=req.category,
-                                brand_hint=req.brand,
-                                model_hint=req.model,
+                                brand_hint=None if identity_blank(req.brand) else req.brand,
+                                model_hint=None if identity_blank(req.model) else req.model,
                                 age_years=req.age_years,
                                 api_key=settings.anthropic_api_key,
                             )
@@ -2474,6 +2601,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 vision_result = None
                 vision_unavailable = True
                 vision_unavailable_reason = str(ve)[:200]
+
+        timer.lap("vision")  # OUTCOME LEDGER timing
 
         # 3b-ii. Vertex AI (Gemini) secondary evaluation — advisory only.
         # Runs in a separate thread with its own event loop, matches the vision
@@ -2514,6 +2643,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             except Exception as ve:
                 logger.warning(f"Vertex AI skipped (timeout or error): {ve}")
 
+        timer.lap("vertex_vision")  # OUTCOME LEDGER timing
+
         # 3c. Google Cloud Vision product identification (Google Lens equivalent)
         lens_result = None
         if req.image_data:
@@ -2523,8 +2654,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 lens_result = identify_product_multi(
                     images_b64=req.image_data[:3],  # Use first 3 images
                     category_hint=req.category,
-                    brand_hint=req.brand,
-                    model_hint=req.model,
+                    brand_hint="" if identity_blank(req.brand) else req.brand,
+                    model_hint="" if identity_blank(req.model) else req.model,
                     google_cloud_api_key=settings_for_lens.google_cloud_api_key,
                 )
                 if lens_result and lens_result.confidence > 20:
@@ -2534,9 +2665,9 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                         f"price={lens_result.estimated_retail_price_kes}"
                     )
                     # Enrich request data with Google Lens findings
-                    if lens_result.brand and not req.brand:
+                    if lens_result.brand and identity_blank(req.brand):
                         req.brand = lens_result.brand
-                    if lens_result.model and not req.model:
+                    if lens_result.model and identity_blank(req.model):
                         req.model = lens_result.model
                     # Use Google Lens retail price as a reference if we don't have one
                     # (a KES figure, so never in a local-currency market)
@@ -2548,6 +2679,22 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                         logger.info(f"Using Google Lens retail price: {req.retail_price}")
             except Exception as le:
                 logger.warning(f"Google Lens identification failed: {le}")
+
+        timer.lap("lens")  # OUTCOME LEDGER timing
+
+        # 3c-ii. Use the brand and model the photos actually show. The vision
+        # model reads them off the label, but they were only ever logged: the
+        # request kept "Unknown", the price lookup searched for an unknown
+        # model, found nothing, and a category guess became the new price.
+        if vision_result:
+            _seen_brand = _label_text(vision_result.get("brand_detected"))
+            _seen_model = _label_text(vision_result.get("model_detected"), 120)
+            if _seen_brand and identity_blank(req.brand):
+                req.brand = _seen_brand
+                logger.info(f"Brand taken from the photos: {req.brand}")
+            if _seen_model and identity_blank(req.model):
+                req.model = _seen_model
+                logger.info(f"Model taken from the photos: {req.model}")
 
         # 3d. Resolve appliance size (v6.1) — user value wins; else infer.
         size_value = req.size_value if (req.size_value and req.size_value > 0) else None
@@ -2562,8 +2709,15 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             _lens_name = lens_result.product_name if lens_result else ""
             inferred_v, inferred_u = _infer_size_from_text(
                 req.category, req.model, _vision_model, _vision_obs, _lens_name,
+                code_texts=(req.model, _vision_model),
             )
-            if inferred_v:
+            _seen_size = _vision_size(vision_result, req.category)
+            if _seen_size:
+                # A size the vision model read off a label or badge beats one
+                # guessed from the digits of a model code.
+                size_value, size_unit, size_source = _seen_size[0], _seen_size[1], "photo"
+                logger.info(f"Size read from the photos: {size_value:g} {size_unit}")
+            elif inferred_v:
                 size_value, size_unit, size_source = inferred_v, inferred_u, "inferred"
                 logger.info(f"Size inferred: {size_value} {size_unit} (from model/vision text)")
             else:
@@ -2591,69 +2745,74 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         defects_dicts = [d.model_dump() for d in req.defects]
 
         # 5c. Merge vision results into scoring if available
+        # Reasons found here for which a person must look at the evaluation;
+        # the engine adds them to its own.
+        person_reasons: list[str] = []
         if vision_result:
             # Use vision condition score if higher confidence
             vision_cond = vision_result.get("condition_score")
             if vision_cond is not None:
                 # Blend: 60% vision, 40% seller-reported
                 req.condition_score = vision_cond * 0.6 + req.condition_score * 0.4
-            # Add vision-detected defects to the list
+            # Keep what the vision model saw with the evaluation, marked as its
+            # own. These are free-text observations: the engine never turns one
+            # into a deduction (97% of evaluations since 29 Sep carried one, a
+            # counting artefact on top of the grade). One that describes a
+            # functional fault sends the evaluation to a person.
             for defect in vision_result.get("defects", []):
-                defects_dicts.append(defect)
+                if isinstance(defect, dict):
+                    defects_dicts.append({**defect, "source": "vision"})
             # Use vision photo quality if available
             viq = vision_result.get("photo_quality_score")
             if viq is not None:
                 iq_result.score = viq
 
-            # v6.1 FIX (issue #11): the vision grade was previously discarded,
-            # so condition was driven entirely by the seller's wizard choice
-            # (skewed to "A"). Reconcile: when vision is confident and grades
-            # the item WORSE than the seller claimed, trust the photos.
-            _grade_rank = {"A": 0, "B": 1, "C": 2, "D": 3}
+            # The seller's grade stands unless the photos are TWO grades worse.
+            # "The worse of the seller and the photos" always lowered, and
+            # "visible wear turns A into B" lowered again. Two grades apart is a
+            # real disagreement: the photo grade prices the indication and a
+            # person decides.
+            # "New, never used" with photos that show use is priced as like new.
             vision_grade = str(vision_result.get("condition_grade") or "").upper().strip()
-            vision_defects = vision_result.get("defects", [])
-            has_visible_wear = any(
-                str(d.get("severity", "")).lower() in ("medium", "high")
-                for d in vision_defects
-            )
-            if vision_grade in _grade_rank:
-                # Take the worse of seller-reported vs vision-reported grade.
-                if _grade_rank[vision_grade] > _grade_rank.get(grade, 1):
-                    logger.info(
-                        f"Condition grade adjusted by vision: seller={grade} -> "
-                        f"vision={vision_grade} (visible wear={has_visible_wear})"
-                    )
-                    grade = vision_grade
-                elif has_visible_wear and grade == "A":
-                    # Vision saw real wear but still said A — downgrade to B as a floor.
-                    logger.info("Condition downgraded A->B: vision detected visible wear")
-                    grade = "B"
+            _seller_grade = grade
+            grade, _grade_needs_person, _grade_why = reconcile_grade(grade, vision_grade)
+            if _grade_needs_person:
+                person_reasons.append(_grade_why)
+            if _grade_why:
+                logger.info(f"Condition grade: seller={_seller_grade}, photos={vision_grade}: {_grade_why}")
 
-        # 5d. Age-based condition grade cap (hard rule)
-        # Products cannot be Grade A if old, regardless of what vision says
-        if req.age_years >= 10 and grade in ("A", "B"):
-            grade = "C"
-            logger.info(f"Condition capped to C: product is {req.age_years:.0f} years old")
-        elif req.age_years >= 5 and grade == "A":
-            grade = "B"
-            logger.info(f"Condition capped to B: product is {req.age_years:.0f} years old")
+        # 5d. The grade is condition only. There is no cap on the grade by age
+        # any more: age is charged once, by the value policy's curve. (A clean
+        # five-year-old fridge was paid as grade B and a ten-year-old as C on
+        # top of the curve.)
 
-        # 6a. Quality rejection pre-screening
+        # 6a. Quality rejection pre-screening. Rust, corrosion and dents are
+        # not on this list (3 Dec 2026): the team bought 3 of 26 items with
+        # dents, rust or stains, so a person decides (the engine's
+        # "visible_wear" rule), and the word "rust" never turns anyone away.
         HARD_REJECT_KEYWORDS = {
-            "rust", "rusted", "corrosion", "heavy_dent", "major_crack",
-            "missing_part", "broken", "shattered", "severe_damage",
+            "major_crack", "missing_part", "broken", "shattered", "severe_damage",
         }
-        defect_types = {d.get("type", "").lower() for d in defects_dicts}
-        defect_descs = " ".join(d.get("description", "").lower() for d in defects_dicts)
+        defect_types = {str(d.get("type") or "").lower() for d in defects_dicts}
+        # "description" is optional: a defect sent without one was a 500 here.
+        defect_descs = " ".join(str(d.get("description") or "").lower() for d in defects_dicts)
 
+        # A description is only grounds to reject when it reports the damage.
+        # Low-severity notes and negations are not a reason to turn a
+        # customer away.
         is_hard_reject = bool(defect_types & HARD_REJECT_KEYWORDS) or any(
-            kw in defect_descs for kw in ["rust", "rusted", "heavy dent", "major crack"]
+            _reports_serious_damage(d) for d in defects_dicts
         )
         grade_lower = req.condition_grade.lower().strip()
         if grade_lower in ("d", "poor", "not working"):
             is_hard_reject = True
 
         is_review_flag = req.age_years > 5 or grade_lower in ("partially working",)
+        if grade_lower in ("partially working",):
+            # A working fault: the engine prices nothing with a fault on its own.
+            person_reasons.append("the seller says the item is only partially working")
+
+        timer.lap("size_quality_risk")  # OUTCOME LEDGER timing
 
         # 6a. Multi-source price verification (5-point system)
         price_verification = None
@@ -2686,6 +2845,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             logger.warning(f"Internet price lookup failed: {e}")
             unavailable_sources.append("internet_lookup")
 
+        timer.lap("price_lookup")  # OUTCOME LEDGER timing
+
         # --- Source B: Live marketplace scraping (Jiji/Jumia Kenya) ---
         try:
             if not kes_reference:
@@ -2714,6 +2875,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         except Exception as e:
             logger.warning(f"Marketplace scraping failed: {e}")
             unavailable_sources.append("marketplace_jiji_jumia")
+
+        timer.lap("marketplace")  # OUTCOME LEDGER timing
 
         # --- Source C: Shopify inventory average ---
         try:
@@ -2839,6 +3002,11 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 }
             if unavailable_sources:
                 price_verification["unavailable_sources"] = list(unavailable_sources)
+            # How the new-price sources agreed (a token: agree, single_source,
+            # uncertain, conflict ...). The engine sends a conflict to a person.
+            _agreement = str(getattr(internet_result, "agreement", "") or "")
+            if _agreement:
+                price_verification["new_price_agreement"] = _agreement
             if mkt_result:
                 price_verification["marketplace_data"] = {
                     "avg_price": mkt_result.avg_price,
@@ -2936,19 +3104,30 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         except Exception as te:
             logger.warning(f"EVAL_PRICE_TRACE diagnostic failed: {te}")
 
-        # 6b. Compute historical team average for floor/ceiling guardrails
+        # 6b. Same-model closed deals. Evidence for staff only: the engine names
+        # the figure in its trace and no longer floors or caps the offer with
+        # it. The brand-level expert average is not passed: a brand is not an
+        # item (one 208-litre fridge once capped every Samsung at 27,000).
         historical_team_avg_for_guardrails: float | None = None
         if historical_avg and historical_avg > 0:
             historical_team_avg_for_guardrails = historical_avg
-        elif expert_avg and expert_avg > 0:
-            historical_team_avg_for_guardrails = expert_avg
 
-        # 6b-v6. Reference data resolution (priority order from WS3)
+        # 6b-v7. Reference data. None of it is a base value any more:
+        #   pricing matrix, same model   a past BUY price: weak evidence, blended
+        #                                at a quarter weight by the engine
+        #   pricing matrix, brand + size confidence only
+        #   stock sheet, same model      its list price, used for an alert only
+        #                                (the sheet is a frozen copy of 23 May 2026)
+        #   stock sheet, brand + size    confidence only
         reference_resale_value: float | None = None
         reference_source = ""
+        reference_match_type = ""
+        stock_list_price: float | None = None
         v6_has_matrix_match = False
         v6_has_sales_stock_match = False
         v6_matrix_new_price: float | None = None
+        v6_matrix_age_years: float | None = None
+        v6_matrix_grade: str | None = None
 
         try:
             # Sales stock and the pricing matrix are Kenyan shilling sheets.
@@ -2957,6 +3136,7 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             # Priority 1: Exact model match in sales stock
             sales_result = lookup_sales_stock(
                 brand=req.brand, model=req.model, category=req.category,
+                size_value=size_value, size_unit=size_unit,
             )
             _exact_median = (sales_result or {}).get("median_selling_price")
             if (
@@ -2965,25 +3145,24 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 and _exact_median
                 and float(_exact_median) > 0
             ):
-                reference_resale_value = float(_exact_median)
-                reference_source = "sales_stock_exact"
+                stock_list_price = float(_exact_median)
                 v6_has_sales_stock_match = True
                 logger.info(
-                    f"v6 ref: sales stock exact match — "
-                    f"median resale KES {reference_resale_value:,.0f} "
-                    f"({sales_result['count']} records)"
+                    f"v7 ref: stock sheet has this model, list price KES "
+                    f"{stock_list_price:,.0f} ({sales_result['count']} records): "
+                    f"corroboration and list-price alert only"
                 )
 
-            # Priority 2: Pricing matrix match
-            # The matrix is consulted even when sales stock already supplied the
-            # resale value: corroboration by both sources is what unlocks the
-            # 97% confidence tier, and gating the lookup on a missing resale
-            # value made that tier unreachable and capped every evaluation at
-            # 85. Sales stock still wins the resale value itself.
+            # Pricing matrix match. A row is a past buy price for one model at
+            # one age band and grade. It is passed to the engine with how it
+            # matched; the engine decides what little weight it gets.
             matrix_result = lookup_matrix(
                 brand=req.brand, model=req.model, category=req.category,
+                size_value=size_value, size_unit=size_unit, age_years=req.age_years,
             )
             if matrix_result:
+                v6_matrix_age_years = matrix_result.get("age_mid_years")
+                v6_matrix_grade = matrix_result.get("grade_letter")
                 # Capture the matrix NEW price separately — it is a genuine
                 # new-retail signal, used as a fallback for New Price (Estimate).
                 _mnp = matrix_result.get("new_price")
@@ -2996,46 +3175,36 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 rec_max = matrix_result.get("recommended_max") or 0
                 if rec_min > 0 and rec_max > 0:
                     v6_has_matrix_match = True
-                    if not reference_resale_value:
-                        reference_resale_value = (rec_min + rec_max) / 2
-                        reference_source = "matrix"
+                    reference_resale_value = (rec_min + rec_max) / 2
+                    reference_source = "matrix"
+                    reference_match_type = str(matrix_result.get("match_type") or "")
                 elif matrix_result.get("new_price") and matrix_result["new_price"] > 0:
+                    # A row with only a NEW price is not a buy price: it counts
+                    # as a match for confidence and feeds New Price (Estimate).
                     v6_has_matrix_match = True
-                    if not reference_resale_value:
-                        reference_resale_value = matrix_result["new_price"]
-                        reference_source = "matrix"
                 if v6_has_matrix_match:
                     logger.info(
-                        f"v6 ref: matrix match (source={reference_source or 'corroboration'}) "
-                        f"— KES {reference_resale_value or 0:,.0f}"
+                        f"v7 ref: matrix match ({reference_match_type or 'new price only'}), "
+                        f"buy price KES {reference_resale_value or 0:,.0f}"
                     )
 
-            # Priority 3: Brand+category match in sales stock
-            _cat_median = (sales_result or {}).get("median_selling_price")
-            if (
-                not reference_resale_value
-                and sales_result
-                and sales_result.get("match_type") == "brand_category"
-                and _cat_median
-                and float(_cat_median) > 0
-            ):
-                reference_resale_value = float(_cat_median)
-                reference_source = "sales_stock_category"
+            # The same brand, category AND size in the stock sheet supports the
+            # identification and nothing else. Brand and category alone are not
+            # even that: the Haier fridge median (14,000) produced a 7,000 offer
+            # on a six-month-old fridge.
+            if sales_result and sales_result.get("match_type") == "brand_category_size":
                 v6_has_sales_stock_match = True
                 logger.info(
-                    f"v6 ref: sales stock brand+category — "
-                    f"median resale KES {reference_resale_value:,.0f} "
-                    f"({sales_result['count']} records)"
+                    f"v7 ref: stock sheet has this brand, category and size "
+                    f"({sales_result['count']} records): confidence only"
                 )
-
-            # Priority 4: External research (handled by the engine as fallback)
-            if not reference_resale_value:
-                logger.info("v6 ref: no GreenBay data match — using external research")
 
         except _KesOnlySource:
             pass
         except Exception as ref_err:
             logger.warning(f"v6 reference data lookup failed: {ref_err}")
+
+        timer.lap("reference_lookups")  # OUTCOME LEDGER timing
 
         # 6c. Run deterministic offer engine with price verification
         result = compute_valuation(
@@ -3055,7 +3224,13 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             price_verification=price_verification,
             historical_team_avg=historical_team_avg_for_guardrails,
             reference_resale_value=reference_resale_value,
+            reference_age_years=v6_matrix_age_years if reference_source == "matrix" else None,
+            reference_grade=v6_matrix_grade if reference_source == "matrix" else None,
+            retail_price_is_guess=_is_category_default_source(req.retail_price_source),
             reference_source=reference_source,
+            reference_match_type=reference_match_type,
+            stock_list_price=stock_list_price,
+            person_reasons=person_reasons,
             has_matrix_match=v6_has_matrix_match,
             has_sales_stock_match=v6_has_sales_stock_match,
             unavailable_sources=unavailable_sources,
@@ -3063,23 +3238,24 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             round_step=round_step,
             defect_scale=local_per_kes,
             currency=req_currency,
+            visible_wear=req.visible_wear,
+            seller_grade=seller_grade,
         )
+        # The grade the figure was priced at: C when dents, rust or stains were
+        # reported. It is the grade stored, sent to Airtable and the tracker.
+        grade = result.condition_grade
 
-        # A market without GreenBay reference data is priced from one online
-        # new-price lookup and Kenyan depreciation maths. That is a preliminary
-        # figure: a person confirms every one until the market has history.
+        timer.lap("engine")  # OUTCOME LEDGER timing
+
+        # Uganda and Nigeria: the same flow as Kenya (owner's decision of 30 Nov
+        # 2026). The engine's decision stands, in the local currency, and an
+        # evaluation that meets its conditions for an instant offer is shown
+        # one. Staff are told which sources the figure did not use, nothing more.
         if not kes_reference:
-            result.confidence_score = min(result.confidence_score, LOCAL_PRICING_CONFIDENCE_CAP)
-            result.decision = "review"
-            result.decision_reason = (
-                f"AUTO-ROUTED TO HUMAN: {req_country} is priced from a local "
-                f"online new-price lookup only (no GreenBay {req_country} sales "
-                "history yet), so a team member confirms the offer. "
-                + (result.decision_reason or "")
-            ).strip()
             result.pricing_justification = (
-                f"LOCAL PRICING ({req_country}, {req_currency}) — preliminary. "
-                "Kenyan sales stock, pricing matrix, tracker history, expert "
+                f"LOCAL PRICING ({req_country}, {req_currency}). Priced from the "
+                f"{req_country} new-price lookup and the same value policy as Kenya. "
+                "The Kenyan sales stock, pricing matrix, tracker history, expert "
                 "prices and Jiji/Jumia Kenya were not used.\n\n"
                 + (result.pricing_justification or "")
             )
@@ -3164,7 +3340,10 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
                 "message": result.decision_reason,
             }
             logger.info(f"CR-3 Smart redirect: age={req.age_years}, grade={grade_lower}")
-        elif is_review_flag and result.decision not in ("reject", "redirect_to_agents"):
+        elif is_review_flag and result.decision not in ("reject", "redirect_to_agents", "review"):
+            # Safety net only: the engine already sends items over 5 years old
+            # and partially working ones to a person, with its reasons and the
+            # indicative figure, and that text is kept.
             review_reasons = []
             if req.age_years > 5:
                 review_reasons.append(f"Product age ({req.age_years:.0f} years) exceeds 5-year threshold")
@@ -3173,6 +3352,8 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             result.decision = "review"
             result.decision_reason = "Manual review required. " + "; ".join(review_reasons)
             logger.info(f"Flagged for review: {review_reasons}")
+
+        timer.lap("checks")  # OUTCOME LEDGER timing
 
         # 7. Persist valuation session (country + currency resolved in step 2b)
 
@@ -3312,8 +3493,14 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
             except Exception as e:
                 logger.warning(f"Evaluate: S3 persist for evaluation images failed: {e}")
 
+        timer.lap("persistence")  # OUTCOME LEDGER timing
+
         # Partner site: the credit offer, its ledger row and funnel events.
         partner_block = partner_service.after_evaluation(db, partner_ctx, vs)
+
+        # OUTCOME LEDGER: freeze what the engine knew, compute the shadow offer,
+        # open the outcome row. Never raises and never changes the result.
+        outcome_service.open_outcome(db, vs, result, evidence=locals())
 
         db.commit()
         db.refresh(vs)
@@ -3468,14 +3655,10 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         except Exception as e:
             logger.warning(f"CR-4 Google Sheet append failed: {e}")
 
-        # v6: Build customer message for low-confidence reviews
+        # A person decides: the customer is told so, with no figure.
         customer_message: str | None = None
-        if result.decision == "review" and result.confidence_score < 80:
-            customer_message = (
-                "Thank you for submitting your appliance for evaluation. "
-                "Our specialist team is reviewing your item to ensure you "
-                "get the best possible offer. We'll be in touch shortly."
-            )
+        if result.decision == "review":
+            customer_message = REVIEW_CUSTOMER_MESSAGE
 
         # v6 WS7: Internal WhatsApp notification (every outcome)
         try:
@@ -3506,22 +3689,31 @@ def evaluate_trade_in(req: EvaluateRequest, db: Session = Depends(get_db)):
         except Exception as _lead_err:
             logger.warning(f"Qualified-lead email failed: {_lead_err}")
 
+        outcome_service.close_timings(db, vs, timer)  # OUTCOME LEDGER: after-commit time and total
+
+        # NO FIGURE FOR A CUSTOMER WHOSE ITEM GOES TO A PERSON (30 Nov 2026).
+        # The engine's guide figure is stored (the session row, the outcome
+        # ledger, Airtable, the tracker, the lead email, the staff page) and is
+        # left out of everything the browser receives: the four money fields,
+        # the reason text (it names the figure) and the price sources. On a
+        # partner page the credit, when there is one, travels in ``partner``.
+        figure_shown = outcome_service.engine_figure_is_shown(result.decision, result.confidence_score)
         return EvaluateResponse(
             session_id=vs.id,
-            estimated_resale_value=result.estimated_resale_value,
+            estimated_resale_value=result.estimated_resale_value if figure_shown else None,
             confidence_score=result.confidence_score,
-            acquisition_ceiling=result.acquisition_ceiling,
-            opening_offer=result.opening_offer,
-            walkaway_limit=result.walkaway_limit,
+            acquisition_ceiling=result.acquisition_ceiling if figure_shown else None,
+            opening_offer=result.opening_offer if figure_shown else None,
+            walkaway_limit=result.walkaway_limit if figure_shown else None,
             decision=result.decision,
-            decision_reason=result.decision_reason,
+            decision_reason=_customer_reason(result.decision, result.decision_reason, figure_shown),
             condition_grade=grade,
             risk_score=risk_result.score,
             comparable_count=comp_result.count,
             pricing_policy_version=(
                 str(policy.updated_at) if policy.updated_at else str(policy.created_at)
             ),
-            price_verification=price_verification,
+            price_verification=price_verification if figure_shown else None,
             currency_code=req_currency,
             country=req_country,
             customer_message=customer_message,
@@ -3560,23 +3752,47 @@ def accept_offer(
     if vs.final_decision and vs.final_decision != "accepted":
         raise HTTPException(409, f"This evaluation is already {vs.final_decision}.")
 
-    # The customer accepts the figure they were shown, which after a negotiation
-    # is not opening_offer. Clamp it to the ceiling the engine already computed
-    # so an unauthenticated caller cannot name their own price.
+    # An evaluation that went to a person has no offer to accept: the customer
+    # was shown no figure, and this route carries no auth, so without this check
+    # anyone holding the session id could "accept" the engine's guide figure.
+    # A partner swap has its own rule (the credit; partner_service.on_accept
+    # refuses when there is none). Accepting twice stays harmless.
+    if (
+        vs.final_decision != "accepted"
+        and not getattr(vs, "partner_id", None)
+        and not outcome_service.engine_figure_was_shown(db, vs)
+    ):
+        raise HTTPException(409, NO_OFFER_TO_ACCEPT)
+
+    # The customer accepts the figure they were shown, which after the one
+    # improved offer is not opening_offer. The browser is never trusted with
+    # that figure: it is clamped to what the app may pay (at most 10% above
+    # the opening offer, rounded down to the market's step, never above the
+    # acquisition ceiling and never above what the customer asked for), so an
+    # unauthenticated caller cannot name their own price.
     accepted_amount = None
     if isinstance(body, dict):
         try:
             raw = float(body.get("accepted_amount") or 0)
             if raw > 0:
-                ceiling = float(vs.acquisition_ceiling or vs.opening_offer or 0)
-                # On a partner site the credit floor can sit above the
-                # engine's ceiling (an item worth KES 300 still gets 500).
-                if getattr(vs, "partner_id", None) and vs.partner_offer:
-                    ceiling = max(ceiling, float(vs.partner_offer))
-                accepted_amount = min(raw, ceiling) if ceiling > 0 else raw
+                from greenbay_ai_evaluator.services.improved_offer import (
+                    clamp_accepted_amount, round_step_for,
+                )
+                accepted_amount = clamp_accepted_amount(
+                    raw,
+                    opening_offer=vs.opening_offer,
+                    acquisition_ceiling=vs.acquisition_ceiling,
+                    round_step=round_step_for(vs.country),
+                    # The figure they named when asked, else the asking price
+                    # stored at evaluation.
+                    customer_price=body.get("customer_price") or vs.seller_asking_price,
+                    # On a partner site the credit floor can sit above the
+                    # engine's figures (an item worth KES 300 still gets 500).
+                    floor_amount=vs.partner_offer if getattr(vs, "partner_id", None) else None,
+                )
                 if accepted_amount != raw:
                     logger.warning(
-                        f"accept-offer: clamped {raw:,.0f} to ceiling "
+                        f"accept-offer: clamped {raw:,.0f} to the improved-offer cap "
                         f"{accepted_amount:,.0f} for session {session_id[:8]}"
                     )
         except (TypeError, ValueError):
@@ -3595,6 +3811,8 @@ def accept_offer(
     vs.final_decision = "accepted"
     vs.final_offer = accepted_amount if accepted_amount else vs.opening_offer
     db.commit()
+    # OUTCOME LEDGER: the customer accepted, and at what amount. Never raises.
+    outcome_service.record_customer_decision(db, session_id, decision="accepted", amount=vs.final_offer)
 
     # Update Airtable record
     try:
@@ -3602,7 +3820,9 @@ def accept_offer(
         patch_record_fields(session_id, {
             "Evaluation Status": "accepted",
             "Customer Decision": "accepted",
-            "AI Evaluated Price (KES)": float(vs.final_offer or 0),
+            # OUTCOME LEDGER: was "AI Evaluated Price (KES)". The AI price is never
+            # patched after creation; a base without this column drops the value.
+            "Accepted Amount": float(vs.final_offer or 0),
         })
     except Exception as e:
         logger.warning(f"Airtable accept-offer patch failed: {e}")
@@ -3686,12 +3906,31 @@ def rejection_choice(
     body: RejectionChoiceRequest,
     db: Session = Depends(get_db),
 ):
-    """Customer rejects and picks an alternative option (A/B/C)."""
+    """Customer turns the offer down and picks an alternative (A/B/C).
+
+    A  list it on GreenBay at their price. The wizard sends the full form to
+       POST /{session_id}/listing-request (api/listing_router.py); a bare "A"
+       here records the choice and asks the vendor managers to follow up.
+    B  10/90 split.
+    C  talk to our team: that market's CX list is emailed what it needs to
+       call the customer back.
+    """
     vs = db.query(ValuationSession).filter(ValuationSession.id == session_id).first()
     if not vs:
         raise HTTPException(404, "Valuation session not found")
 
+    # An accepted offer is a deal the team has already been told about. This
+    # route carries no auth, so it must not be able to turn one into a
+    # rejection.
+    if vs.final_decision == "accepted":
+        raise HTTPException(409, "This evaluation is already accepted.")
+
     option = body.option.upper()
+    # The 10/90 split answers with 10% and 90% of our offer. An evaluation that
+    # went to a person has no offer, and those two amounts would give away the
+    # guide figure the customer was never shown.
+    if option == "B" and not outcome_service.engine_figure_was_shown(db, vs):
+        raise HTTPException(409, NO_OFFER_TO_ACCEPT)
     vs.decision = f"rejected_option_{option}"
     vs.final_decision = f"rejected_option_{option}"
 
@@ -3701,14 +3940,18 @@ def rejection_choice(
 
     if option == "A":
         message = (
-            "Your item will be listed on our marketplace at your desired price. "
-            "We'll handle the listing, marketing, and customer inquiries. "
-            "Our team will be in touch to arrange collection."
+            "Our team has your request to list this item at your price. "
+            "They will contact you for the details needed to complete the listing."
         )
     elif option == "B":
         offer = vs.opening_offer or 0
-        upfront = round(offer * 0.10, -2)
-        balance = round(offer * 0.90, -2)
+        # 10% to the nearest 100, halves up, and the rest of the offer as the
+        # balance, so the two always add up to the offer. round(x, -2) is
+        # banker's rounding: KES 24,500 gave 2,400 + 22,000 = 24,400, while the
+        # wizard (frontend/app.js, showOtherOptions: CHANGE BOTH TOGETHER) had
+        # shown 2,500 + 22,100.
+        upfront = float(int(offer / 1000 + 0.5 + 1e-9) * 100)
+        balance = float(offer - upfront)
         vs.final_offer = upfront
         message = (
             f"Great choice! You'll receive {currency} {upfront:,.0f} upfront, "
@@ -3718,11 +3961,13 @@ def rejection_choice(
         )
     else:  # C
         message = (
-            "A member of our team will reach out to you on WhatsApp shortly "
-            "to discuss your options."
+            "Our team has your details and will contact you to talk through "
+            "your options. You can also message us on WhatsApp."
         )
 
     db.commit()
+    # OUTCOME LEDGER: which option was chosen (C is "talk to our team"). Never raises.
+    outcome_service.record_rejection_choice(db, session_id, option=option, desired_price=body.customer_asking_price)
 
     # Update Airtable
     try:
@@ -3734,31 +3979,59 @@ def rejection_choice(
     except Exception as e:
         logger.warning(f"Airtable rejection-choice patch failed: {e}")
 
-    # Internal notification
-    option_labels = {"A": "Consignment", "B": "10/90 Split", "C": "Talk to Team"}
+    # Internal notification (never for a ZZTEST / ZZSMOKE probe row)
+    option_labels = {"A": "List on GreenBay at my price", "B": "10/90 Split", "C": "Talk to Team"}
     option_label = f"Option {option}: {option_labels.get(option, option)}"
     try:
+        from greenbay_ai_evaluator.partners.reports import is_test_row
         from greenbay_ai_evaluator.services.internal_notification_service import notify_internal_team
-        notify_internal_team({
-            "outcome": "REJECTED",
-            "product": f"{vs.brand} {vs.model} {vs.category}".strip(),
-            "ai_price": vs.opening_offer or 0,
-            "currency": currency,
-            "confidence": vs.confidence_score or 0,
-            "customer_name": vs.seller_name or "",
-            "customer_phone": vs.seller_phone or "",
-            "session_id": session_id,
-            "extra": option_label,
-        })
+        if not is_test_row(vs.model, vs.seller_name):
+            notify_internal_team({
+                "outcome": "REJECTED",
+                "product": f"{vs.brand} {vs.model} {vs.category}".strip(),
+                "ai_price": vs.opening_offer or 0,
+                "currency": currency,
+                "confidence": vs.confidence_score or 0,
+                "customer_name": vs.seller_name or "",
+                "customer_phone": vs.seller_phone or "",
+                "session_id": session_id,
+                "extra": option_label,
+            })
     except Exception as e:
         logger.warning(f"Rejection notification failed: {e}")
 
-    # Email the team the rejected outcome with photos so CX can pick it up.
+    # Email the people who act on this choice, in the customer's market, with
+    # the photos: CX for "talk to our team", the vendor managers for a
+    # listing, the market team for the 10/90 split (as before).
     try:
         from greenbay_ai_evaluator.services.email_service import (
             snapshot_session, send_evaluation_outcome_email,
         )
-        send_evaluation_outcome_email(snapshot_session(vs), "REJECTED", option_label)
+        from greenbay_ai_evaluator.services import rejection_email_service as rejection_emails
+        snap = snapshot_session(vs)
+        if option == "C":
+            from greenbay_ai_evaluator.services.improved_offer import (
+                improved_offer_cap, round_step_for,
+            )
+            # The improved offer is the browser's word; never report more
+            # than the app could have offered.
+            shown = None
+            if body.improved_offer and vs.opening_offer and body.improved_offer > vs.opening_offer:
+                shown = min(body.improved_offer, improved_offer_cap(
+                    vs.opening_offer, vs.acquisition_ceiling, round_step_for(vs.country)))
+                if shown <= vs.opening_offer:
+                    shown = None  # the cap left no room: there was no improvement
+            rejection_emails.send_cx_callback_email({
+                **snap,
+                "image_s3_keys": getattr(vs, "image_s3_keys", None),
+                "customer_price": body.customer_asking_price or None,
+                "improved_offer": shown,
+            })
+        elif option == "A":
+            rejection_emails.send_outcome_email_to(
+                rejection_emails.VENDOR_MANAGERS, snap, "REJECTED", option_label)
+        else:
+            send_evaluation_outcome_email(snap, "REJECTED", option_label)
     except Exception as e:
         logger.warning(f"Rejection email failed: {e}")
 
@@ -4083,8 +4356,25 @@ def notify_pickup(req: PickupNotifyRequest, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(pickup)
 
+        # The market the deal was made in: its currency, and the WhatsApp line
+        # its pickups go to. Kenya is unchanged (and the default when the
+        # request names no evaluation).
+        pickup_country, pickup_currency = "KE", "KES"
+        if req.valuation_session_id:
+            deal = (
+                db.query(ValuationSession)
+                .filter(ValuationSession.id == req.valuation_session_id)
+                .first()
+            )
+            if deal is not None:
+                pickup_country = normalise_country(deal.country)
+                pickup_currency = str(
+                    deal.currency_code or get_currency_config(pickup_country)["code"]
+                )
+        pickup_line = PICKUP_WHATSAPP.get(pickup_country) or NEWTON_PHONE
+
         # Build WhatsApp deep-link message
-        price_str = f"KES {req.agreed_price:,.0f}" if req.agreed_price else "TBD"
+        price_str = f"{pickup_currency} {req.agreed_price:,.0f}" if req.agreed_price else "TBD"
         msg = (
             f"\U0001f7e2 *NEW PICKUP REQUEST #{pickup.id}*\n\n"
             f"\U0001f4e6 *Item:* {req.appliance_description}\n"
@@ -4094,18 +4384,23 @@ def notify_pickup(req: PickupNotifyRequest, db: Session = Depends(get_db)):
             f"\U0001f4cd *Address:* {req.pickup_address}\n"
             f"\U0001f4c5 *Preferred Day:* {req.preferred_day or 'Any'}\n"
             f"\U0001f4f8 *Photos:* {req.photo_count}\n"
-            f"\u2b50 *Condition:* {req.condition_grade or 'N/A'}"
+            f"\u2b50 *Condition:* {grade_label(req.condition_grade) or 'not given'}"
         )
         import urllib.parse
-        wa_link = f"https://wa.me/{NEWTON_PHONE}?text={urllib.parse.quote(msg)}"
+        wa_link = f"https://wa.me/{pickup_line}?text={urllib.parse.quote(msg)}"
 
-        logger.info(f"Pickup request #{pickup.id} created for {req.seller_name}")
+        logger.info(
+            f"Pickup request #{pickup.id} created for {req.seller_name} ({pickup_country})"
+        )
 
         return PickupNotifyResponse(
             id=pickup.id,
             status="pending",
             whatsapp_link=wa_link,
-            message="Pickup request saved. Newton has been notified.",
+            message=(
+                "Pickup request saved. Newton has been notified." if pickup_country == "KE"
+                else "Pickup request saved. Our team has been notified."
+            ),
         )
     except Exception as e:
         logger.error(f"Pickup notification failed: {e}")
@@ -4236,10 +4531,19 @@ def get_related_products(
 # POST /expert-feedback  (MUST be above /{session_id} wildcard)
 # ---------------------------------------------------------------------------
 @evaluator_router.post("/expert-feedback", response_model=ExpertFeedbackResponse)
-def submit_expert_feedback(req: ExpertFeedbackRequest, db: Session = Depends(get_db)):
+def submit_expert_feedback(
+    req: ExpertFeedbackRequest,
+    db: Session = Depends(get_db),
+    staff: Staff | None = Depends(staff_or_none),
+):
     """Submit expert pricing feedback for a valuation session.
 
     Used by experienced sales agents during pilot phase to teach the AI.
+
+    This route carries no auth, and its answer names the engine's figure for
+    the evaluation (``system_price``). For an evaluation that went to a person
+    the customer was shown no figure, so the answer leaves it out unless the
+    caller is staff (a session or the admin key). It is stored either way.
     """
     try:
         # Look up the valuation session to get product details
@@ -4297,13 +4601,16 @@ def submit_expert_feedback(req: ExpertFeedbackRequest, db: Session = Depends(get
             f"system={system_price}, diff={price_diff}"
         )
 
+        figure_visible = isinstance(staff, Staff) or (
+            vs is not None and outcome_service.engine_figure_was_shown(db, vs)
+        )
         return ExpertFeedbackResponse(
             id=feedback.id,
             valuation_session_id=req.valuation_session_id,
             expert_name=req.expert_name,
             expert_price=req.expert_price,
-            system_price=system_price,
-            price_difference=price_diff,
+            system_price=system_price if figure_visible else None,
+            price_difference=price_diff if figure_visible else None,
             message=f"Thank you! Your pricing expertise has been recorded and will help improve future valuations.",
         )
 
@@ -4317,11 +4624,21 @@ def submit_expert_feedback(req: ExpertFeedbackRequest, db: Session = Depends(get
 # GET /expert-feedback/{session_id}  (MUST be above /{session_id} wildcard)
 # ---------------------------------------------------------------------------
 @evaluator_router.get("/expert-feedback/{session_id}")
-def get_expert_feedback(session_id: str, db: Session = Depends(get_db)):
-    """Retrieve expert feedback for a specific valuation session."""
+def get_expert_feedback(
+    session_id: str,
+    db: Session = Depends(get_db),
+    staff: Staff | None = Depends(staff_or_none),
+):
+    """Retrieve expert feedback for a specific valuation session. The engine's
+    figure is left out for an evaluation that went to a person, unless the
+    caller is staff (see submit_expert_feedback)."""
     feedbacks = db.query(ExpertPriceFeedback).filter(
         ExpertPriceFeedback.valuation_session_id == session_id
     ).all()
+    figure_visible = isinstance(staff, Staff)
+    if not figure_visible and feedbacks:
+        vs = db.query(ValuationSession).filter(ValuationSession.id == session_id).first()
+        figure_visible = vs is not None and outcome_service.engine_figure_was_shown(db, vs)
 
     return [
         {
@@ -4329,8 +4646,8 @@ def get_expert_feedback(session_id: str, db: Session = Depends(get_db)):
             "expert_name": f.expert_name,
             "expert_price": f.expert_price,
             "expert_reasoning": f.expert_reasoning,
-            "system_price": f.system_price,
-            "price_difference": f.price_difference,
+            "system_price": f.system_price if figure_visible else None,
+            "price_difference": f.price_difference if figure_visible else None,
             "created_at": str(f.created_at),
         }
         for f in feedbacks
@@ -4374,11 +4691,51 @@ def get_inventory_stats(db: Session = Depends(get_db)):
 # GET /{session_id}  — WILDCARD: must be LAST
 # ---------------------------------------------------------------------------
 @evaluator_router.get("/{session_id}", response_model=SessionDetailResponse)
-def get_session_detail(session_id: str, db: Session = Depends(get_db)):
-    """Retrieve full valuation session with negotiation rounds and ledger."""
+def get_session_detail(
+    session_id: str,
+    db: Session = Depends(get_db),
+    staff: Staff | None = Depends(staff_or_none),
+):
+    """Retrieve a valuation session with its negotiation rounds and ledger.
+
+    This route carries no auth: the customer's browser holds the session id.
+    So an evaluation that went to a person comes back WITHOUT the engine's
+    guide figure (the money fields are null, the rounds and ledger are empty,
+    the reason is the plain customer message). Staff read the full record with
+    a staff session or the admin key in the X-Admin-Key header, or on the
+    evaluations page.
+    """
     vs = db.query(ValuationSession).filter(ValuationSession.id == session_id).first()
     if not vs:
         raise HTTPException(status_code=404, detail=f"Valuation session '{session_id}' not found.")
+    if not isinstance(staff, Staff) and not outcome_service.engine_figure_was_shown(db, vs):
+        return SessionDetailResponse(
+            session_id=vs.id,
+            trade_in_session_id=vs.trade_in_session_id,
+            category=vs.category,
+            brand=vs.brand,
+            model=vs.model,
+            age_years=vs.age_years,
+            condition_grade=vs.condition_grade,
+            condition_score=vs.condition_score,
+            defects=vs.defects,
+            seller_asking_price=vs.seller_asking_price,
+            image_quality_score=vs.image_quality_score,
+            risk_score=vs.risk_score,
+            retail_price=None,
+            estimated_resale_value=None,
+            confidence_score=vs.confidence_score,
+            acquisition_ceiling=None,
+            opening_offer=None,
+            walkaway_limit=None,
+            decision=vs.decision,
+            decision_reason=_customer_reason(vs.decision, vs.decision_reason, False),
+            pricing_policy_snapshot=None,
+            comparable_data=None,
+            created_at=str(vs.created_at) if vs.created_at else None,
+            negotiation_rounds=[],
+            decision_ledger=[],
+        )
 
     rounds = (
         db.query(NegotiationRound)

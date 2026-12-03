@@ -154,6 +154,13 @@ def _run_startup_health_check(settings) -> None:
     except Exception as e:
         logger.warning(f"[WARN] Admin key check: {e}")
 
+    # Staff sign-in with Google (never logs the secret or the client ID)
+    try:
+        from greenbay_ai_evaluator.api.staff_auth import log_sign_in_state
+        log_sign_in_state()
+    except Exception as e:
+        logger.warning(f"[WARN] Staff sign-in check: {e}")
+
     # Airtable fallback replay
     try:
         from greenbay_ai_evaluator.services.airtable_service import retry_failed_writes
@@ -179,6 +186,12 @@ def _run_startup_health_check(settings) -> None:
     logger.info("=" * 60)
     logger.info("STARTUP HEALTH CHECK COMPLETE")
     logger.info("=" * 60)
+
+
+# The two staff pages and the Content-Security-Policy they are served with
+# (Google sign-in and nothing wider, no framing). Defined with the sign-in
+# rules; nginx/nginx.conf sends the same policy for the same two paths.
+from greenbay_ai_evaluator.api.staff_auth import STAFF_PAGE_CSP, STAFF_PAGES  # noqa: E402
 
 
 @asynccontextmanager
@@ -397,6 +410,20 @@ def create_app() -> FastAPI:
     app.include_router(partner_api_router, prefix="/tradein", tags=["Partner Trade-In"])
     app.include_router(partner_page_router, tags=["Partner Trade-In"])
     register_partner_pages(app)
+    # Listing requests ("List it on GreenBay at my price"): the customer's
+    # form and the staff check-in routes. Before the evaluator router so its
+    # /{session_id} wildcard never sees them.
+    from greenbay_ai_evaluator.api.listing_router import listing_router
+    app.include_router(listing_router, prefix="/tradein", tags=["Listing Requests"])
+    # Staff sign-in with Google: config, session, me and sign-out. Before the
+    # evaluator router so its /{session_id} wildcard never sees them.
+    from greenbay_ai_evaluator.api.staff_router import staff_router
+    app.include_router(staff_router, prefix="/tradein", tags=["Staff sign-in"])
+    # Outcome ledger: the wizard's event pings (public) and the staff routes
+    # behind /app/evaluations-ops.html (a staff session or the admin key).
+    from greenbay_ai_evaluator.api.outcome_router import outcome_admin_router, outcome_public_router
+    app.include_router(outcome_admin_router, prefix="/tradein", tags=["Trade-In Outcomes (ops)"])
+    app.include_router(outcome_public_router, prefix="/tradein", tags=["Trade-In Outcomes"])
     app.include_router(evaluator_router, prefix="/tradein", tags=["Trade-In Evaluator"])
     app.include_router(chat_router, prefix="/tradein", tags=["Trade-In Chat"])
     
@@ -451,11 +478,18 @@ def create_app() -> FastAPI:
 
         # OWASP security headers on ALL responses
         response.headers["X-Content-Type-Options"] = "nosniff"
-        # X-Frame-Options cannot express an allow-list, so framing is controlled
-        # by CSP frame-ancestors below (greenbay.market embeds the evaluator).
-        response.headers["Content-Security-Policy"] = (
-            "frame-ancestors 'self' https://greenbay.market https://www.greenbay.market"
-        )
+        if request.url.path in STAFF_PAGES:
+            # The staff pages act with the signed-in person's session, so no
+            # other site may frame them, and they may load Google's sign-in
+            # script and frames and nothing wider (see STAFF_PAGE_CSP).
+            response.headers["Content-Security-Policy"] = STAFF_PAGE_CSP
+            response.headers["X-Frame-Options"] = "DENY"
+        else:
+            # X-Frame-Options cannot express an allow-list, so framing is controlled
+            # by CSP frame-ancestors below (greenbay.market embeds the evaluator).
+            response.headers["Content-Security-Policy"] = (
+                "frame-ancestors 'self' https://greenbay.market https://www.greenbay.market"
+            )
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = (

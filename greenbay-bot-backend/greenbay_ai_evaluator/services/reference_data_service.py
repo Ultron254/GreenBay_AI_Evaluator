@@ -1162,8 +1162,10 @@ async def refresh_reference_data() -> tuple[int, int]:
     except Exception as e:  # noqa: BLE001
         logger.warning(f"Internal price sync skipped: {e}")
 
-    # Learn: recompute calibrated acquisition ratios from the team's own
-    # evaluations so pricing continuously tracks the internal trend.
+    # Dashboard only (Nov 2026): recompute the calibrated acquisition ratios
+    # so the accuracy report can show what the team's own prices imply. They
+    # no longer reach an offer: the engine prices from one approved constant
+    # (engine/value_policy.LIST_PRICE_SHARE).
     try:
         await asyncio.to_thread(compute_calibrated_ratios)
     except Exception as e:  # noqa: BLE001
@@ -1196,54 +1198,173 @@ def _normalize(s: str) -> str:
     return s.lower().strip() if s else ""
 
 
+# A matrix or stock row is a price for one specific item. Category names differ
+# between the wizard and the sheets, so map them once.
+_SHEET_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "tv_monitor": ("tv", "television", "monitor"),
+    "tv": ("tv", "television"),
+    "refrigerator": ("refrigerator", "fridge", "freezer", "chiller"),
+    "washing_machine": ("washing machine", "washer"),
+    "cooker_oven": ("cooker", "oven"),
+    "microwave": ("microwave",),
+    "small_kitchen": ("home kitchen", "kitchen appliance", "blender", "kettle"),
+}
+_SIZE_TOLERANCE: dict[str, float] = {"inch": 0.0, "kg": 1.0, "litre": 0.12}
+_AGE_BAND_MID_YEARS: dict[str, float] = {
+    "0 to 12 months": 0.5, "1 to 2 years": 1.5, "2 to 3 years": 2.5,
+    "3 to 4 years": 3.5, "4 to 5 years": 4.5,
+}
+
+
+def _blank(value: Any) -> bool:
+    return str(value or "").strip().lower() in (
+        "", "unknown", "unkown", "n/a", "na", "none", "null", "not sure", "other", "-",
+    )
+
+
+def _code(value: Any) -> str:
+    """A model number reduced to letters and digits, for containment tests."""
+    return re.sub(r"[^a-z0-9]", "", str(value or "").lower())
+
+
+def _models_match(asked: Any, row_model: Any) -> bool:
+    """True when two model numbers name the same model.
+
+    Either may carry a region or colour suffix (RT22HAR4DSA/UT), so one must
+    contain the other; four characters is the least that identifies a model.
+    """
+    if _blank(asked) or _blank(row_model):
+        return False
+    a, b = _code(asked), _code(row_model)
+    if len(a) < 4 or len(b) < 4:
+        return False
+    return a in b or b in a
+
+
+def _category_matches(category: str, row_category: Any) -> bool:
+    cat = _normalize(category)
+    row = _normalize(str(row_category or ""))
+    if not cat or not row:
+        return False
+    return any(name in row for name in _SHEET_CATEGORIES.get(cat, (cat.replace("_", " "),)))
+
+
+def size_range_in_text(text: Any, unit: str | None) -> tuple[float, float] | None:
+    """(low, high) of the size a sheet cell states, in *unit*, or None.
+
+    Reads "55 Inch", "100 - 200 litres", "8 KG", "Samsung Nofrost 208L".
+    """
+    if not unit:
+        return None
+    blob = str(text or "").lower()
+    words = {"inch": r"(?:inch(?:es)?|\"|”|in\b)", "kg": r"kgs?\b",
+             "litre": r"(?:litres?|liters?|ltrs?|l\b)"}[unit]
+    ranged = re.search(rf"(\d{{1,4}}(?:\.\d)?)\s*(?:-|to)\s*(\d{{1,4}}(?:\.\d)?)\s*{words}", blob)
+    if ranged:
+        low, high = float(ranged.group(1)), float(ranged.group(2))
+        return (min(low, high), max(low, high))
+    single = re.search(rf"(\d{{1,4}}(?:\.\d)?)\s*{words}", blob)
+    if single:
+        v = float(single.group(1))
+        return (v, v)
+    return None
+
+
+def _size_matches(size_value: float | None, unit: str | None, *texts: Any) -> bool:
+    if not size_value or not unit:
+        return False
+    tol = _SIZE_TOLERANCE.get(unit, 0.0)
+    for text in texts:
+        found = size_range_in_text(text, unit)
+        if not found:
+            continue
+        low, high = found
+        slack = size_value * tol if unit == "litre" else tol
+        if low - slack <= size_value <= high + slack:
+            return True
+    return False
+
+
+def age_band_mid_years(age_band: Any) -> float | None:
+    """Mid-point in years of a matrix age band ("1 to 2 years" -> 1.5)."""
+    return _AGE_BAND_MID_YEARS.get(_normalize(str(age_band or "")))
+
+
 def lookup_matrix(
     brand: str,
     model: str = "",
     category: str = "",
     age_band: str = "",
+    *,
+    size_value: float | None = None,
+    size_unit: str | None = None,
+    age_years: float | None = None,
 ) -> dict | None:
-    """Find the best match in the pricing matrix cache.
+    """The pricing-matrix row for THIS item, or None.
 
-    Returns the row dict or None.
+    A row prices one model at one size, age band and grade. It is returned only
+    when it is the customer's model, or the same brand, category and size.
+    Brand and category alone used to be enough, and the first such row won:
+    every Samsung fridge was priced as the 208-litre RT26, a 697-litre
+    side-by-side included.
+
+    The returned copy carries ``match_type`` ("model" or "brand_size"), and,
+    where the sheet states them, ``age_mid_years`` and ``grade_letter`` so the
+    engine can adjust for the difference instead of depreciating twice.
     """
-    brand_n = _normalize(brand)
-    model_n = _normalize(model)
-    cat_n = _normalize(category)
+    if _blank(brand) and _blank(model):
+        return None
+    brand_n = "" if _blank(brand) else _normalize(brand)
 
-    best: dict | None = None
-    best_score = 0
-
+    candidates: list[tuple[int, float, dict]] = []
     for row in _matrix_cache:
-        score = 0
-        if brand_n and brand_n in _normalize(row.get("brand", "")):
-            score += 2
-        if model_n and model_n in _normalize(row.get("model", "")):
-            score += 4
-        if cat_n and cat_n in _normalize(row.get("category", "")):
-            score += 1
+        row_brand = _normalize(row.get("brand", ""))
+        brand_ok = bool(brand_n) and (brand_n in row_brand or row_brand in brand_n) and bool(row_brand)
+        if _models_match(model, row.get("model")) and (brand_ok or not brand_n):
+            rank, kind = 2, "model"
+        elif (
+            brand_ok
+            and _category_matches(category, row.get("category"))
+            and _size_matches(size_value, size_unit, row.get("specification"), row.get("product_name"))
+        ):
+            rank, kind = 1, "brand_size"
+        else:
+            continue
+        mid = age_band_mid_years(row.get("age_band"))
+        age_gap = abs(mid - age_years) if (mid is not None and age_years is not None) else 99.0
         if age_band and _normalize(age_band) in _normalize(row.get("age_band", "")):
-            score += 1
+            age_gap = 0.0
+        candidates.append((rank, -age_gap, {**row, "match_type": kind, "age_mid_years": mid}))
 
-        if score > best_score:
-            best_score = score
-            best = row
-
-    if best_score >= 3:
-        return best
-    return None
+    if not candidates:
+        return None
+    candidates.sort(key=lambda c: (c[0], c[1]), reverse=True)
+    best = candidates[0][2]
+    grade = re.search(r"grade\s*([abcd])", _normalize(str(best.get("condition_grade") or "")))
+    best["grade_letter"] = grade.group(1).upper() if grade else None
+    return best
 
 
 def lookup_sales_stock(
     brand: str,
     model: str = "",
     category: str = "",
+    *,
+    size_value: float | None = None,
+    size_unit: str | None = None,
 ) -> dict | None:
-    """Find matching sales from the outlet stock cache.
+    """Matching sales from the outlet stock cache.
 
-    Returns a dict with 'matches' list and 'median_selling_price'.
+    ``match_type`` says how specific the match is:
+      * ``exact_model``         the same model number;
+      * ``brand_category_size`` the same brand, category and size (3+ rows);
+      * ``brand_category``      only brand and category. This is NOT a price for
+        the customer's item (a brand's fridges run from 90 to 700 litres); it is
+        returned for context and must not be used as the item's resale value.
     """
+    if _blank(brand):
+        return None
     brand_n = _normalize(brand)
-    model_n = _normalize(model)
     cat_n = _normalize(category)
 
     exact_matches: list[dict] = []
@@ -1251,44 +1372,38 @@ def lookup_sales_stock(
 
     for row in _sales_cache:
         row_brand = _normalize(row.get("brand_name", ""))
-        row_model = _normalize(row.get("model_number", "") or row.get("product_name", ""))
         row_cat = _normalize(row.get("product_category", ""))
-
-        brand_match = brand_n and brand_n in row_brand
-        model_match = model_n and model_n in row_model
-
-        if brand_match and model_match:
+        if not row_brand or brand_n not in row_brand:
+            continue
+        if _models_match(model, row.get("model_number")) or _models_match(model, row.get("product_name")):
             exact_matches.append(row)
-        elif brand_match and cat_n and cat_n in row_cat:
+        elif cat_n and (cat_n in row_cat or _category_matches(category, row_cat)):
             category_matches.append(row)
 
-    if exact_matches:
-        prices = [r["selling_price"] for r in exact_matches if r.get("selling_price")]
-        median_price = statistics.median(prices) if prices else None
+    def _summary(kind: str, rows: list[dict]) -> dict:
+        prices = [r["selling_price"] for r in rows if r.get("selling_price")]
+        costs = [r["purchase_cost"] for r in rows if r.get("purchase_cost")]
         return {
-            "match_type": "exact_model",
-            "matches": exact_matches,
-            "count": len(exact_matches),
-            "median_selling_price": median_price,
-            "median_purchase_cost": (
-                statistics.median([r["purchase_cost"] for r in exact_matches if r.get("purchase_cost")])
-                if any(r.get("purchase_cost") for r in exact_matches) else None
-            ),
+            "match_type": kind,
+            "matches": rows,
+            "count": len(rows),
+            "median_selling_price": statistics.median(prices) if prices else None,
+            "median_purchase_cost": statistics.median(costs) if costs else None,
         }
 
+    if exact_matches:
+        return _summary("exact_model", exact_matches)
+
+    if category_matches and size_value and size_unit:
+        same_size = [
+            r for r in category_matches
+            if _size_matches(size_value, size_unit, r.get("product_name"), r.get("model_number"))
+        ]
+        if len(same_size) >= 3:
+            return _summary("brand_category_size", same_size)
+
     if category_matches:
-        prices = [r["selling_price"] for r in category_matches if r.get("selling_price")]
-        median_price = statistics.median(prices) if prices else None
-        return {
-            "match_type": "brand_category",
-            "matches": category_matches,
-            "count": len(category_matches),
-            "median_selling_price": median_price,
-            "median_purchase_cost": (
-                statistics.median([r["purchase_cost"] for r in category_matches if r.get("purchase_cost")])
-                if any(r.get("purchase_cost") for r in category_matches) else None
-            ),
-        }
+        return _summary("brand_category", category_matches)
 
     return None
 
@@ -1314,6 +1429,14 @@ def _collapse(s: str) -> str:
 # ---------------------------------------------------------------------------
 # Calibrated acquisition ratios (Jul 2026) — learned from the team's OWN
 # evaluations so every offer tracks what GreenBay would actually pay.
+#
+# NOT USED FOR OFFERS since the Nov 2026 value policy. A ratio that moves at
+# run time took fridges from 0.90 to 0.685 on 6 Oct 2026 with no decision by
+# anyone, and it is calibrated against the stock sheet, a frozen copy from
+# 23 May 2026. The engine now pays one approved constant (0.72 of the expected
+# list price, engine/value_policy.py). Everything below is kept callable for
+# the dashboard and the accuracy report only; nothing in the offer path reads
+# it. Do not wire it back into an offer without the owner's decision.
 #
 # For each tracker row where the internal team recorded a price, we compute the
 # residual the static engine cannot explain:
@@ -1350,6 +1473,11 @@ def _sales_stock_median_for(item_text: str, model_text: str, category: str) -> f
         res = lookup_sales_stock(brand=brand, model=str(model_text or ""), category=category)
     except Exception:  # noqa: BLE001
         return None
+    # Only the same model is evidence of what this item sold for. A brand's
+    # median across every fridge it makes is a different quantity, and dividing
+    # team prices by it is what took the fridge ratio from 0.90 to 0.685.
+    if (res or {}).get("match_type") != "exact_model":
+        return None
     price = (res or {}).get("median_selling_price")
     try:
         return float(price) if price and float(price) > 0 else None
@@ -1385,6 +1513,13 @@ def compute_calibrated_ratios() -> dict[str, Any]:
         i = cmap.get(key)
         return row[i] if i is not None and i < len(row) else ""
 
+    # TODO(ratio policy): team prices recorded on the staff page since Nov 2026
+    # live in the outcome ledger, not in this sheet (which has had none since
+    # 27 Sep 2026). They are available in this loop's row shape (item, model,
+    # age, condition, new_price, internal_price, final_price) from
+    # outcome_service.team_priced_rows_for_calibration(db). They are NOT read
+    # here on purpose: how they should move the ratios is being decided by a
+    # separate research task. Do not add them without that decision.
     samples: dict[str, list[float]] = {}
     denom_from_sales = 0
     denom_from_model = 0
@@ -1468,7 +1603,8 @@ def get_calibrated_ratios() -> dict[str, dict[str, Any]]:
 
 
 def get_category_acquisition_ratio(category: str) -> float:
-    """Return the acquisition ratio for a category.
+    """Return the acquisition ratio for a category. DASHBOARD ONLY since the
+    Nov 2026 value policy: the offer engine no longer calls this.
 
     Prefers the CALIBRATED ratio learned from the internal team's own closed
     evaluations (refreshed every 6h); falls back to the static real-data table

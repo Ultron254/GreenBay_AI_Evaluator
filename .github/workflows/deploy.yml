@@ -95,6 +95,26 @@ jobs:
           # .env past its retirement date with nothing to move it.
           GOOGLE_VERTEX_MODEL: ${{ vars.GOOGLE_VERTEX_MODEL }}
           GOOGLE_VERTEX_REGION: ${{ vars.GOOGLE_VERTEX_REGION }}
+          # Who is emailed when a customer turns the offer down: the CX list
+          # for "talk to our team", the vendor managers for a listing request.
+          # Blank falls back to that country's lead recipients.
+          CX_TEAM_EMAILS_KE: ${{ vars.CX_TEAM_EMAILS_KE }}
+          CX_TEAM_EMAILS_UG: ${{ vars.CX_TEAM_EMAILS_UG }}
+          CX_TEAM_EMAILS_NG: ${{ vars.CX_TEAM_EMAILS_NG }}
+          VENDOR_MANAGER_EMAILS_KE: ${{ vars.VENDOR_MANAGER_EMAILS_KE }}
+          VENDOR_MANAGER_EMAILS_UG: ${{ vars.VENDOR_MANAGER_EMAILS_UG }}
+          VENDOR_MANAGER_EMAILS_NG: ${{ vars.VENDOR_MANAGER_EMAILS_NG }}
+          # Staff sign in to the two staff pages with Google. The client ID is
+          # public by design (a repository variable); STAFF_EMAIL_DOMAINS is
+          # the list of email domains that may sign in (blank: greenbay.market).
+          # While GOOGLE_OAUTH_CLIENT_ID is blank the pages ask for the admin key.
+          GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
+          STAFF_EMAIL_DOMAINS: ${{ vars.STAFF_EMAIL_DOMAINS }}
+          # Signs the staff session cookie. Optional here: when the secret is
+          # not set, the server's existing .env line is left alone. Without a
+          # private value of 32 characters or more, Google sign-in is refused
+          # and the pages ask for the admin key.
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
           # Scoped to the GreenBay AI Evaluator workspace ($50/mo cap), so a
           # leak cannot drain the org balance. Previously the key existed only
           # in the server's .env, untracked and lost on a rebuild.
@@ -105,7 +125,7 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           command_timeout: 25m
           script_stop: true
-          envs: GH_TOKEN,PERPLEXITY_API_KEY,DASHBOARD_KEY,READONLY_DASHBOARD_KEY,SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_FROM,SMTP_PASSWORD,TEAM_NOTIFICATION_EMAILS,ANTHROPIC_PRIMARY_MODEL,ANTHROPIC_FALLBACK_MODEL,ANTHROPIC_API_KEY,GOOGLE_VERTEX_MODEL,GOOGLE_VERTEX_REGION
+          envs: GH_TOKEN,PERPLEXITY_API_KEY,DASHBOARD_KEY,READONLY_DASHBOARD_KEY,SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_FROM,SMTP_PASSWORD,TEAM_NOTIFICATION_EMAILS,ANTHROPIC_PRIMARY_MODEL,ANTHROPIC_FALLBACK_MODEL,ANTHROPIC_API_KEY,GOOGLE_VERTEX_MODEL,GOOGLE_VERTEX_REGION,CX_TEAM_EMAILS_KE,CX_TEAM_EMAILS_UG,CX_TEAM_EMAILS_NG,VENDOR_MANAGER_EMAILS_KE,VENDOR_MANAGER_EMAILS_UG,VENDOR_MANAGER_EMAILS_NG,GOOGLE_OAUTH_CLIENT_ID,STAFF_EMAIL_DOMAINS,SECRET_KEY
           script: |
             set -e
             echo "=== Syncing code to origin/main ==="
@@ -150,7 +170,7 @@ jobs:
             # SMTP settings, same upsert. Only SMTP_PASSWORD is a secret; the
             # rest are repository variables so they can be read back and
             # corrected without rotating anything.
-            for _v in SMTP_HOST SMTP_PORT SMTP_USER SMTP_FROM SMTP_PASSWORD TEAM_NOTIFICATION_EMAILS ANTHROPIC_PRIMARY_MODEL ANTHROPIC_FALLBACK_MODEL ANTHROPIC_API_KEY GOOGLE_VERTEX_MODEL GOOGLE_VERTEX_REGION; do
+            for _v in SMTP_HOST SMTP_PORT SMTP_USER SMTP_FROM SMTP_PASSWORD TEAM_NOTIFICATION_EMAILS ANTHROPIC_PRIMARY_MODEL ANTHROPIC_FALLBACK_MODEL ANTHROPIC_API_KEY GOOGLE_VERTEX_MODEL GOOGLE_VERTEX_REGION CX_TEAM_EMAILS_KE CX_TEAM_EMAILS_UG CX_TEAM_EMAILS_NG VENDOR_MANAGER_EMAILS_KE VENDOR_MANAGER_EMAILS_UG VENDOR_MANAGER_EMAILS_NG GOOGLE_OAUTH_CLIENT_ID STAFF_EMAIL_DOMAINS SECRET_KEY; do
               _val=$(eval "printf '%s' \"\${$_v}\"")
               if [ -n "$_val" ]; then
                 echo "=== Writing ${_v} into .env ==="
@@ -302,7 +322,9 @@ jobs:
             echo "=== Post-deploy end-to-end check (portals, KE/UG/NG evaluations, DB, Airtable, services) ==="
             # scripts/e2e_check.py runs inside the container against the live
             # stack: the three country portals, one ZZSMOKE evaluation per
-            # market (priced, right currency, UG/NG routed to a person), each
+            # market (right currency, a figure on the staff record, a decision
+            # the engine's rules explain, and no figure in the customer's
+            # response when a person decides; the same in KE, UG and NG), each
             # read back from Postgres and found in Airtable, then every live
             # service probe including the email transport. It never prints a
             # key or a phone number. The first heavy Gemini-grounded request

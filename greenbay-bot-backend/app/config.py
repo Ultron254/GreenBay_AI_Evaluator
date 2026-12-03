@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     confidence_renormalise_unavailable_sources: bool = Field(
         default=False, env="CONFIDENCE_RENORMALISE_UNAVAILABLE_SOURCES",
     )
+    # Buy-offer pricing policy (Nov 2026). Read through
+    # greenbay_ai_evaluator/engine/pricing_settings.py, where each is explained;
+    # the process environment wins over these .env values. All four are changed
+    # without a code change, and an unrecognised value falls back to its default.
+    pricing_preset: str = Field(default="recommended", env="PRICING_PRESET")
+    pricing_tv_preset: str = Field(default="", env="PRICING_TV_PRESET")
+    asking_price_mode: str = Field(default="blend", env="ASKING_PRICE_MODE")
+    auto_offer_max_kes: str = Field(default="40000", env="AUTO_OFFER_MAX_KES")
     
     # Google Cloud Vision API (for Google Lens product identification)
     google_cloud_api_key: Optional[str] = Field(default=None, env="GOOGLE_CLOUD_API_KEY", repr=False)
@@ -109,6 +117,14 @@ class Settings(BaseSettings):
     
     # Security
     secret_key: str = Field(default="", env="SECRET_KEY", repr=False)
+    # Staff sign-in with Google on the two staff pages (30 Nov 2026). Read
+    # through greenbay_ai_evaluator/api/staff_auth.py, where the rules are.
+    # The client ID is public by design (it is printed in the sign-in page).
+    # Empty: Google sign-in is off and the pages ask for the admin key.
+    # Sessions are signed with SECRET_KEY above, which has no default: without
+    # a private one of 32 characters or more, sign-in is refused.
+    google_oauth_client_id: str = Field(default="", env="GOOGLE_OAUTH_CLIENT_ID")
+    staff_email_domains: str = Field(default="greenbay.market", env="STAFF_EMAIL_DOMAINS")
     algorithm: str = Field(default="HS256", env="ALGORITHM")
     access_token_expire_minutes: int = Field(default=30, env="ACCESS_TOKEN_EXPIRE_MINUTES")
     
@@ -165,6 +181,19 @@ class Settings(BaseSettings):
     # Deploy/CI probe evaluations (ZZSMOKE...) email only this list, so no
     # market team hears about test rows. Override with TEAM_NOTIFICATION_EMAILS_TEST.
     team_notification_emails_test: str = "allanmatano@greenbay.market"
+    # A customer who turns the offer down picks "Talk to our team" (emails
+    # that market's CX list) or "List it on GreenBay at my price" (emails that
+    # market's vendor managers). Comma-separated. Left blank, each list falls
+    # back to the market's TEAM_NOTIFICATION_EMAILS[_UG|_NG] list above, so it
+    # works before the real lists are known. Override with CX_TEAM_EMAILS_KE /
+    # _UG / _NG and VENDOR_MANAGER_EMAILS_KE / _UG / _NG. Test records
+    # (ZZTEST...) only ever go to TEAM_NOTIFICATION_EMAILS_TEST.
+    cx_team_emails_ke: str = ""
+    cx_team_emails_ug: str = ""
+    cx_team_emails_ng: str = ""
+    vendor_manager_emails_ke: str = ""
+    vendor_manager_emails_ug: str = ""
+    vendor_manager_emails_ng: str = ""
 
     # Simple SMTP alternative to SES (e.g. Google Workspace / Gmail app password).
     # If SMTP_HOST is set, email goes via SMTP and SES is not needed at all.

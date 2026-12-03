@@ -48,6 +48,10 @@ input[type=text], input[type=search], input[type=number], input[type=password], 
 .o-btn--warn:hover { background: var(--g-red-soft); border-color: var(--g-red); }
 .o-btn[disabled] { opacity: .5; cursor: not-allowed; }
 .o-link { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; font-size: .85rem; }
+/* staff sign-in (staff-auth.js) */
+.o-who { font-weight: 600; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.o-google { min-height: 44px; margin: 4px 0 12px; }
+.o-gate .o-note { font-weight: 600; color: var(--g-ink, inherit); margin-bottom: 8px; }
 
 /* overview */
 .o-partners { display: grid; gap: 16px; }

@@ -14,9 +14,16 @@ do reliably is alert the moment a service starts FAILING — which is exactly wh
 an exhausted balance or revoked key looks like in the health-check. SES is the
 one service that reports usage, so we also warn before it hits its quota.
 
+The same loop carries the one weekly job: on Monday morning (Nairobi time)
+each market's vendor managers are emailed the listings due a check-in that
+week (services/listing_digest_service.py). The job keeps its own once-a-week
+record in the database, so a restart never sends it twice; every tick outside
+Monday morning costs nothing.
+
 Controlled by env:
-  MONITOR_ENABLED        default "true"
-  MONITOR_INTERVAL_MIN   default 10  (minutes between checks)
+  MONITOR_ENABLED         default "true"
+  MONITOR_INTERVAL_MIN    default 10  (minutes between checks)
+  LISTING_DIGEST_ENABLED  default "true"  (the weekly listing check-in email)
 """
 
 from __future__ import annotations
@@ -108,6 +115,16 @@ def _check_once() -> None:
         pass
 
 
+def _weekly_jobs() -> None:
+    """Jobs that run once a week. Each keeps its own "already done this week"
+    record, so calling this on every tick is safe."""
+    from greenbay_ai_evaluator.services.listing_digest_service import run_from_monitor
+
+    done = run_from_monitor()
+    if done and done.get("markets"):
+        logger.info(f"MONITOR: weekly listing check-in email, {done['week']}: {done['markets']}")
+
+
 def _loop() -> None:
     # Small initial delay so the app finishes booting before the first probe.
     time.sleep(30)
@@ -116,6 +133,12 @@ def _loop() -> None:
             _check_once()
         except Exception as e:  # noqa: BLE001
             logger.warning(f"MONITOR: check failed: {e}")
+        # After the health check and independent of it: a failing probe must
+        # not cost the vendor managers their Monday email.
+        try:
+            _weekly_jobs()
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"MONITOR: weekly jobs failed: {e}")
         time.sleep(_interval_seconds())
 
 

@@ -102,6 +102,8 @@ def assess_risk(
     # --- Rule 3: Age vs condition mismatch ---
     if age_years and condition_grade:
         grade_upper = condition_grade.upper().strip()
+        if grade_upper == "N":
+            grade_upper = "A"   # new, never used: at least as unlikely as like new here
         if age_years >= 5 and grade_upper == "A":
             risk_score += 15.0
             flags.append(

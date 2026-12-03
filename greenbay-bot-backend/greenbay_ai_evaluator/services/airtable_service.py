@@ -58,7 +58,10 @@ _SCHEMA_TTL = 600  # seconds
 
 import re as _re
 
-_UNKNOWN_FIELD_RE = _re.compile(r'[Uu]nknown field name[:\s]+["\']([^"\']+)["\']')
+# Matched against the raw response text, where the JSON body escapes the
+# quotes round the column name (Unknown field name: \"X\"), so a backslash
+# before the quote is allowed.
+_UNKNOWN_FIELD_RE = _re.compile(r'[Uu]nknown field name[:\s]+\\?["\']([^"\'\\]+)')
 
 
 def _get_known_fields(cfg: dict[str, str], force: bool = False) -> Optional[set[str]]:
@@ -436,6 +439,21 @@ def patch_record_fields(session_id: str, fields: dict) -> bool:
 
         record_id = records[0]["id"]
         ok, err = _patch_record(cfg, record_id, fields)
+        # The schema could not be read (known is None), so an optional column
+        # such as "Accepted Amount" may not exist: drop it and patch the rest,
+        # the same self-healing the record writer has.
+        dropped: list[str] = []
+        while not ok and err and len(dropped) < 6:
+            m = _UNKNOWN_FIELD_RE.search(err)
+            if not m or m.group(1) not in fields:
+                break
+            fields = {k: v for k, v in fields.items() if k != m.group(1)}
+            dropped.append(m.group(1))
+            if not fields:
+                return False
+            ok, err = _patch_record(cfg, record_id, fields)
+        if dropped:
+            logger.warning(f"Airtable: patch dropped columns not present on base: {dropped}")
         if ok:
             logger.info(f"Airtable: patched {sorted(fields)} on {record_id}")
             return True

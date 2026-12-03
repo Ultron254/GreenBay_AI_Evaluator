@@ -6,11 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <title>Partner swaps | GreenBay ops</title>
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; form-action 'none'; base-uri 'none';">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="partners-ops.css?v=5">
+    <link rel="stylesheet" href="partners-ops.css?v=6">
     <link rel="icon" href="greenbay-logo.png" type="image/png">
 </head>
 
@@ -25,8 +25,11 @@
                 </div>
             </div>
             <div class="o-me">
-                <label for="oActor">You are</label>
+                <!-- Signed in with Google: the email is shown and stored with
+                     every action. With the admin key: type your name. -->
+                <label for="oActor" id="oActorLabel">You are</label>
                 <input id="oActor" type="text" maxlength="100" placeholder="Your name" autocomplete="name">
+                <span class="o-who" id="oWho" hidden></span>
                 <button type="button" class="o-link" id="oSignOut" hidden>Lock</button>
             </div>
         </div>
@@ -42,15 +45,24 @@
     </header>
 
     <main class="o-main">
-        <!-- key gate: the key is kept for this tab only and sent as a header -->
+        <!-- sign-in gate (staff-auth.js). Staff sign in with Google. The key
+             form shows only while Google sign-in is not set up on the server;
+             the key is then kept for this tab only and sent as a header. -->
         <section class="o-gate" id="oGate" hidden>
             <h1>Partner swaps</h1>
-            <p>Enter the GreenBay admin key to continue. It stays in this browser tab only and is never put in a link.</p>
-            <form id="oGateForm" class="o-row">
-                <label class="sr" for="oKey">Admin key</label>
-                <input id="oKey" type="password" autocomplete="off" placeholder="Admin key" required>
-                <button class="o-btn" type="submit">Open</button>
-            </form>
+            <div id="oGoogleBox" hidden>
+                <p>Sign in with your GreenBay Google account to continue.</p>
+                <div id="oGoogleBtn" class="o-google"></div>
+            </div>
+            <div id="oKeyBox" hidden>
+                <p class="o-note" id="oNoGoogle" hidden>Google sign-in is not set up yet.</p>
+                <p>Enter the GreenBay admin key to continue. It stays in this browser tab only and is never put in a link.</p>
+                <form id="oGateForm" class="o-row">
+                    <label class="sr" for="oKey">Admin key</label>
+                    <input id="oKey" type="password" autocomplete="off" placeholder="Admin key" required>
+                    <button class="o-btn" type="submit">Open</button>
+                </form>
+            </div>
             <p class="o-err" id="oGateErr" hidden></p>
         </section>
 
@@ -147,7 +159,8 @@
     </div>
     <div class="o-toast" id="oToast" role="status" aria-live="polite" hidden></div>
 
-    <script src="partners-ops.js?v=5"></script>
+    <script src="staff-auth.js?v=1"></script>
+    <script src="partners-ops.js?v=6"></script>
 </body>
 
 </html>

@@ -316,10 +316,13 @@ class EvaluateRequest(BaseModel):
     condition_grade: str = Field(
         ...,
         max_length=20,
-        description="A / B / C / D or Excellent / Good / Fair / Poor",
+        description="N (new, never used) / A / B / C / D or Excellent / Good / Fair / Poor",
     )
     condition_score: float = Field(..., ge=0, le=100, description="Numeric condition 0-100")
     defects: list[DefectItem] = Field(default_factory=list, max_length=20)
+    # Dec 2026: the wizard's "Any dents, rust or stains?". True sends the item
+    # to a person. Optional and additive: clients that omit it are unaffected.
+    visible_wear: bool = Field(False, description="The seller reports dents, rust or stains")
     seller_asking_price: float | None = Field(None, ge=0, le=50_000_000, description="What the seller wants (KES)")
     seller_name: str | None = Field(None, max_length=200, description="Seller's full name")
     seller_phone: str = Field(
@@ -348,6 +351,13 @@ class EvaluateRequest(BaseModel):
     # Partner trade-in (Mika, Vision Plus). Absent on GreenBay's own portals.
     partner: PartnerContext | None = Field(
         None, description="Which partner site, channel, shop and QR code this came from",
+    )
+    # Outcome ledger: the key the wizard sent with its POST /tradein/events
+    # pings, so steps recorded before the evaluation existed are linked to it.
+    # Optional and additive: clients that omit it are unaffected.
+    session_key: str | None = Field(
+        None, min_length=8, max_length=36, pattern=r"^[A-Za-z0-9-]+$",
+        description="The wizard's own id for this visit (a UUID)",
     )
 
     @field_validator("category", "brand", "model", "condition_grade", "retail_price_source", "size_unit", mode="before")
@@ -380,12 +390,16 @@ class EvaluateRequest(BaseModel):
 
 class EvaluateResponse(BaseModel):
     session_id: str
-    estimated_resale_value: float
+    # The four money fields and price_verification are null unless the customer
+    # is shown an offer (decision accept, negotiate or decline at a confidence
+    # of 80 or more). An item that goes to a person carries no figure here.
+    estimated_resale_value: float | None = None
     confidence_score: float
-    acquisition_ceiling: float
-    opening_offer: float
-    walkaway_limit: float
+    acquisition_ceiling: float | None = None
+    opening_offer: float | None = None
+    walkaway_limit: float | None = None
     decision: str  # "accept" | "negotiate" | "decline" | "review" | "reject" | "redirect_to_agents"
+    # For "review" this is the plain customer message, never the engine's reason.
     decision_reason: str
     condition_grade: str
     risk_score: float
@@ -431,11 +445,15 @@ class RejectionChoiceRequest(BaseModel):
     option: str = Field(
         ...,
         max_length=1,
-        description="A (consignment), B (10/90 split), or C (talk to team)",
+        description="A (list on GreenBay at my price), B (10/90 split), or C (talk to team)",
     )
     customer_asking_price: float | None = Field(
         None, ge=0, le=50_000_000,
-        description="Customer's desired price (for consignment option A)",
+        description="The price the customer said they had in mind, if they gave one",
+    )
+    improved_offer: float | None = Field(
+        None, ge=0, le=50_000_000,
+        description="The improved offer the customer was shown, if any (for the team's information)",
     )
 
     @field_validator("option", mode="before")

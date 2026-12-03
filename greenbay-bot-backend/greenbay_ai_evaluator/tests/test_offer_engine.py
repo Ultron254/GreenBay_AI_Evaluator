@@ -2,9 +2,11 @@
 Tests for greenbay_ai_evaluator.engine.offer_engine
 
 Every test is deterministic — no mocking of external services required.
-Kept in sync with the current v6 data-driven engine:
-  resale = new_price * depreciation_factor(age, category) * condition_factor(grade)
-  trade_in_offer = resale * acquisition_ratio[category]
+Kept in sync with the v7 engine (Nov 2026), which prices from the value policy:
+  value target = new price x share of new x age factor x price level x condition
+  offer        = value target, taken with the asking price, capped, rounded
+The rules of the policy have their own files: test_value_policy.py (the pure
+module) and test_pricing_policy_engine.py (the engine, rule by rule).
 """
 
 import pytest
@@ -57,9 +59,10 @@ def basic_inputs(default_policy):
 
 @pytest.fixture
 def high_conf_inputs(default_policy):
-    """Inputs engineered to clear the 80% confidence gate so the decision
-    branches (accept/negotiate/decline) can be exercised. Strong evidence:
-    sales-stock + matrix + 5 comparables + 4 market sources + vision."""
+    """Inputs the engine may price on its own, so the decision branches
+    (accept/negotiate/decline) can be exercised: a verified new price, 2 years
+    old, no fault, an offer under the auto-offer limit. The evidence beside it
+    (sales stock, matrix, 5 comparables, 4 sources, vision) lifts the score."""
     return dict(
         category="refrigerator",
         brand="Samsung",
@@ -77,7 +80,11 @@ def high_conf_inputs(default_policy):
         price_verification={
             "num_real_sources": 4,
             "num_sources": 4,
-            "reconciled_price": 150_000,
+            "reconciled_price": 100_000,
+            "new_price_verified": True,
+            # Over KES 60,000 new the engine prices on its own only when two
+            # sources agree (value_policy.ONE_SOURCE_MAX_NEW_PRICE_KES).
+            "new_price_agreement": "agree",
             "vision_analysis": {"ok": 1},
             "sources": [],
         },
@@ -87,7 +94,8 @@ def high_conf_inputs(default_policy):
 
 
 # ---------------------------------------------------------------------------
-# depreciation_factor — curve-based (v6)
+# depreciation_factor: the LEGACY curve. Offers use value_policy.age_factor;
+# this one is kept for the dashboard's ratio calibrator and must not drift.
 # ---------------------------------------------------------------------------
 class TestDepreciation:
     def test_zero_age_caps_at_90pct(self):
@@ -249,15 +257,18 @@ class TestComputeValuation:
     def test_returns_valuation_result(self, basic_inputs):
         assert isinstance(compute_valuation(**basic_inputs), ValuationResult)
 
-    def test_no_reference_uses_external_research(self, basic_inputs):
-        result = compute_valuation(**basic_inputs)
-        assert result.base_value_source == "external_research"
+    def test_the_base_is_the_new_price_formula(self, basic_inputs, high_conf_inputs):
+        # No verified price in basic_inputs, so the source says so.
+        assert compute_valuation(**basic_inputs).base_value_source == "formula_unverified_price"
+        assert compute_valuation(**high_conf_inputs).base_value_source == "new_price_formula"
 
-    def test_brand_premium_applied(self, basic_inputs):
+    def test_brand_premium_no_longer_applied(self, basic_inputs):
+        # The fixture's policy still carries Samsung 1.10 and LG 1.05.
         result_samsung = compute_valuation(**basic_inputs)
         basic_inputs["brand"] = "NoBrand"
         result_nobrand = compute_valuation(**basic_inputs)
-        assert result_samsung.brand_adjusted_value > result_nobrand.brand_adjusted_value
+        assert result_samsung.brand_adjusted_value == result_nobrand.brand_adjusted_value
+        assert result_samsung.opening_offer == result_nobrand.opening_offer
 
     def test_condition_affects_value(self, basic_inputs):
         basic_inputs["condition_grade"] = "A"
@@ -267,23 +278,30 @@ class TestComputeValuation:
         assert result_a.condition_adjusted_value > result_d.condition_adjusted_value
 
     def test_defect_deductions(self, basic_inputs):
+        # A missing part is 5% of the value. A broken seal is a functional
+        # fault: it is not deducted, the item goes to a person.
         basic_inputs["defects"] = [{"type": "broken_seal"}, {"type": "missing_shelf"}]
         result = compute_valuation(**basic_inputs)
-        assert result.defect_deduction_total == 2500.0  # 2000 + 500
+        assert result.defect_deduction_total == pytest.approx(result.condition_adjusted_value * 0.05, abs=0.01)
+        assert [d["class"] for d in result.defect_details] == ["functional_fault", "missing_part"]
+        assert result.decision == "review"
 
-    def test_defect_deduction_capped_at_60pct(self, basic_inputs):
-        basic_inputs["defects"] = [{"type": "compressor_noise"}] * 10
+    def test_defect_deduction_capped_at_25pct(self, basic_inputs):
+        basic_inputs["defects"] = [{"type": "missing_shelf"}] * 10
         result = compute_valuation(**basic_inputs)
-        assert result.defect_deduction_total <= result.condition_adjusted_value * 0.60
+        assert result.defect_deduction_total <= result.condition_adjusted_value * 0.25
+        assert result.defect_deduction_total == pytest.approx(result.condition_adjusted_value * 0.10, abs=0.01)
 
-    def test_image_quality_penalty(self, basic_inputs):
+    def test_no_image_quality_penalty(self, basic_inputs):
         basic_inputs["image_quality_score"] = 80.0
         good = compute_valuation(**basic_inputs)
         basic_inputs["image_quality_score"] = 30.0
         bad = compute_valuation(**basic_inputs)
-        assert bad.image_quality_penalty_applied is True
+        assert bad.image_quality_penalty_applied is False
         assert good.image_quality_penalty_applied is False
-        assert bad.estimated_resale_value < good.estimated_resale_value
+        assert bad.estimated_resale_value == good.estimated_resale_value
+        assert bad.opening_offer == good.opening_offer
+        assert "poor_photos" in bad.guardrails_fired and bad.decision == "review"
 
     def test_risk_adjustment(self, basic_inputs):
         basic_inputs["risk_score"] = 20.0

@@ -254,8 +254,12 @@ class TestEvaluateOnPartnerSite:
         assert credit.customer_phone == "254712345678"
 
     def test_review_opens_no_credit_but_still_counts(self, db, kenya):  # noqa: F811
-        out = router.evaluate_trade_in(_req(partner={"slug": "mika"}), db)
+        # Over 5 years old (and under the 12-year nominal rule): a person decides.
+        out = router.evaluate_trade_in(_req(partner={"slug": "mika"}, age_years=7), db)
         assert out.decision == "review" and out.partner["credit_offer"] is None
+        # The indication is for staff only: stored, and not in the response.
+        assert out.opening_offer is None and out.acquisition_ceiling is None
+        assert db.query(ValuationSession).filter_by(id=out.session_id).one().opening_offer > 0
         assert db.query(PartnerCredit).count() == 0
         assert [e.event_type for e in db.query(PartnerFunnelEvent).all()] == ["complete"]
 
@@ -740,6 +744,15 @@ def test_browser_and_server_agree_on_brand_spellings():
     assert [bool(g) for g in got] == [bool(c[2]) for c in cases]
 
 
+def test_a_partner_accept_does_not_ask_for_a_hand_over_choice():
+    """A partner swap has no pickup or outlet choice (the team calls to book
+    the check), so the chat panel must not say "choose how you'd like to hand
+    it over" before partnerRender shows the reference."""
+    src = (_FRONTEND / "app.js").read_text(encoding="utf-8")
+    body = src[src.index("async function acceptOffer("):src.index("function dealSummary(")]
+    assert body.index("partnerRender('accepted'") < body.index("choose how you'd like to hand it over")
+
+
 def normalise_in(cfg, brand) -> bool:
     """The browser only knows the brand names, not the aliases: a label that
     reads an alias is let through by the server, so the browser must never be
@@ -758,13 +771,20 @@ _READONLY = "readonly-key-for-tests-9876543210"
 
 
 def _gates(route) -> set:
-    return {d.call for d in route.dependant.dependencies if d.call in (verify_admin_key, verify_readonly_or_admin_key)}
+    from greenbay_ai_evaluator.api.staff_auth import verify_staff
+
+    return {d.call for d in route.dependant.dependencies
+            if d.call in (verify_admin_key, verify_readonly_or_admin_key, verify_staff)}
 
 
 class TestKeyWiring:
-    def test_every_ops_route_is_admin_only(self):
+    def test_every_ops_route_needs_a_staff_session_or_the_admin_key(self):
+        # 30 Nov 2026: staff sign in with Google. The gate is verify_staff: the
+        # admin key OR a staff session, never the read-only key.
+        from greenbay_ai_evaluator.api.staff_auth import verify_staff
+
         for r in data_api.partner_admin_router.routes:
-            assert _gates(r) == {verify_admin_key}, r.path
+            assert _gates(r) == {verify_staff}, r.path
 
     def test_portal_routes_are_get_and_readonly(self):
         for r in data_api.partner_portal_router.routes:
@@ -870,7 +890,7 @@ class TestOpsFlow:
         ).dependant.query_params}
 
     def test_review_lead_gets_a_price_from_a_person(self, ops, db, kenya):  # noqa: F811
-        out = router.evaluate_trade_in(_req(partner={"slug": "mika"}), db)
+        out = router.evaluate_trade_in(_req(partner={"slug": "mika"}, age_years=7), db)
         assert out.partner["credit_offer"] is None
         leads = ops.get("/tradein/partners/admin/review-leads", headers=ops.admin).json()["items"]
         assert [x["session_id"] for x in leads] == [out.session_id]
@@ -1023,7 +1043,10 @@ class TestOpsPage:
         html = (_FRONTEND / "partners-ops.html").read_text(encoding="utf-8")
         assert 'name="robots" content="noindex, nofollow"' in html
         csp = _re.search(r'Content-Security-Policy" content="([^"]+)"', html).group(1)
-        assert "script-src 'self';" in csp and "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
+        # 30 Nov 2026: staff sign in with Google, so the page may also load
+        # Google's sign-in script, and nothing wider (tests/test_staff_sign_in.py).
+        assert "script-src 'self' https://accounts.google.com/gsi/client;" in csp
+        assert "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
         assert "<script>" not in html  # no inline script at all
 
     def test_every_action_sends_a_name(self):

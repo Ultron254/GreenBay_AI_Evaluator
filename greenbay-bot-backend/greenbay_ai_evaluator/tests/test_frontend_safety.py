@@ -137,15 +137,16 @@ class TestLabelPhotoReadsBrandAndModel:
 
 
 class TestNegotiationNeverAgreesInTheBrowser:
-    """The /counter route is paused; an accepted counter must be recorded by
-    the server (acceptOffer) before any deal is confirmed."""
+    """The /counter route is paused. The one improved offer is worked out in
+    the browser, but it must be recorded by the server (acceptOffer) before
+    any deal is confirmed."""
 
     def test_accept_branch_goes_through_accept_offer(self, app_js: str):
-        body = app_js[app_js.index("function handleNegotiationResponse"):]
-        accept = body[body.index("if (data.decision === 'accept')"):body.index("} else if (data.decision === 'decline')")]
-        assert "acceptOffer(" in accept
-        assert "showPickupDropoffChoice" not in accept
-        assert "status = 'accepted'" not in accept
+        body = app_js[app_js.index("function answerDesiredPrice"):]
+        body = body[:body.index("\n}\n")]
+        assert 'onclick="acceptOffer(${answer.amount})"' in body
+        assert "showPickupDropoffChoice" not in body
+        assert "status = 'accepted'" not in body
 
     def test_no_call_to_the_paused_counter_route(self, app_js: str):
         assert "/counter`" not in app_js
@@ -157,12 +158,14 @@ class TestMarkets:
     def test_portal_path_decides_the_market(self, app_js: str):
         assert r"/^\/app\/(ke|ug|ng)\/?$/i" in app_js
 
-    def test_uganda_and_nigeria_never_show_confidence(self, app_js: str):
-        for code in ("UG", "NG"):
+    def test_every_market_shows_the_offer_card_the_way_kenya_does(self, app_js: str):
+        # 30 Nov 2026: Uganda and Nigeria get the same flow as Kenya, so their
+        # offer card carries the confidence score too. (They never showed one
+        # while every evaluation there went to a person.)
+        for code in ("KE", "UG", "NG"):
             block = app_js[app_js.index(f"    {code}: {{"):]
             block = block[:block.index("copy: {")]
-            assert "showConfidence: false" in block, code
-        assert "showConfidence: true" in app_js[app_js.index("    KE: {"):app_js.index("    UG: {")]
+            assert "showConfidence: true" in block, code
 
     def test_confidence_rendering_is_gated(self, app_js: str):
         # Every place that prints "Confidence" to the customer checks the market.

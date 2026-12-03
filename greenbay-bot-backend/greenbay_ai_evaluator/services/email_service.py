@@ -26,6 +26,8 @@ from typing import Any
 
 from loguru import logger
 
+from greenbay_ai_evaluator.engine.value_policy import grade_label
+
 
 # Each market's evaluations go to that market's team only (Nov 2026): the
 # Kenyan list stays Kenyan, Uganda and Nigeria have their own. Ops alerts use
@@ -86,7 +88,7 @@ def _summarise_issues(defects: Any, condition_grade: str | None) -> str:
     """Build a readable 'use & issue report' from stored defects + grade."""
     parts: list[str] = []
     if condition_grade:
-        parts.append(f"Condition grade: {condition_grade}")
+        parts.append(f"Condition grade: {grade_label(condition_grade)}")
     items = []
     if isinstance(defects, list):
         for d in defects:
@@ -437,8 +439,9 @@ def qualify_lead(vs: dict[str, Any]) -> tuple[bool, str]:
     if not phone:
         return False, "no phone captured"
 
-    # Uganda and Nigeria evaluations are all confirmed by hand, so the local
-    # team hears about every one, whatever the preliminary figure.
+    # Uganda and Nigeria are new markets with few evaluations, so the local
+    # team hears about every one, whatever the figure and whether the customer
+    # was shown an offer or a person decides. (Kenya keeps its floor below.)
     market = _market(vs)
     if market != "KE":
         return True, f"{_MARKET_NAMES[market]} evaluation, confirmed by the local team"

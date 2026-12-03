@@ -4,8 +4,10 @@ Every GreenBay reference source except the internet new-price lookup holds
 Kenyan shilling figures: sales stock, the pricing matrix, the tracker sheet,
 expert feedback, DB comparables and Jiji/Jumia Kenya. A UG/NG evaluation must
 not read them (a KES number labelled UGX is wrong by ~28x), must not write to
-the KES tracker the ratios train on, prices in its own currency, and always
-goes to a person until the market has history of its own.
+the KES tracker the ratios train on, and prices in its own currency. Since 30
+Nov 2026 the flow is the same as Kenya's: an evaluation that meets the
+engine's conditions is shown its offer (tests/test_market_parity.py walks the
+accept, improved-offer and rejection routes for both markets).
 
 These run POST /evaluate's real handler against an in-memory SQLite database
 with every network service replaced by a recorder.
@@ -21,7 +23,6 @@ from sqlalchemy.pool import StaticPool
 import greenbay_ai_evaluator.api.router as router
 from greenbay_ai_evaluator.api.schemas import EvaluateRequest
 from greenbay_ai_evaluator.config import (
-    LOCAL_PRICING_CONFIDENCE_CAP,
     get_currency_config,
     local_units_per_kes,
     normalise_country,
@@ -80,9 +81,21 @@ class TestEngineInLocalCurrency:
         assert a.defect_deduction_total == b.defect_deduction_total
 
     def test_defects_are_scaled_into_local_currency(self):
-        ke = _valuation()
-        ug = _valuation(retail_price=60000 * 28, defect_scale=28.0, currency="UGX", round_step=10000)
-        assert ug.defect_deduction_total == pytest.approx(ke.defect_deduction_total * 28)
+        # Nov 2026: a deduction is a share of the value (5% per missing part), no
+        # longer a KES amount, so it follows the currency by itself. The scale is
+        # still needed for the KES reference price inside the value.
+        missing = [{"type": "missing_shelf"}]
+        ke = _valuation(defects=missing)
+        ug = _valuation(defects=missing, retail_price=60000 * 28, defect_scale=28.0, currency="UGX",
+                        round_step=10000)
+        assert ke.defect_deduction_total > 0
+        assert ug.defect_deduction_total == pytest.approx(ke.defect_deduction_total * 28, rel=1e-4)
+        assert ug.value_target == pytest.approx(ke.value_target * 28, rel=1e-4)
+
+    def test_cosmetic_dents_are_not_deducted_in_any_currency(self):
+        assert _valuation().defect_deduction_total == 0
+        assert _valuation(retail_price=60000 * 28, defect_scale=28.0, currency="UGX",
+                          round_step=10000).defect_deduction_total == 0
 
     def test_trace_never_labels_local_figures_as_kes(self):
         ug = _valuation(retail_price=1_700_000, defect_scale=28.0, currency="UGX", round_step=10000)
@@ -138,8 +151,13 @@ def calls(monkeypatch):
         seen.setdefault("search_internet_price", []).append(k)
         currency = {"UG": "UGX", "NG": "NGN"}.get(k.get("country"), "KES")
         price = {"UGX": 1_800_000, "NGN": 700_000}.get(currency, 65_000)
+        # Both sources answered and agree, as the real lookup reports it. Over
+        # KES 60,000 new (65,000 here; 1,800,000 UGX is about 64,000) the engine
+        # needs that before it shows an offer on its own.
         return InternetPriceResult(launch_price=price, confidence=70, currency=currency,
-                                   status="ok", sources=[], providers={})
+                                   status="ok", sources=[], providers={},
+                                   provider_prices={"gemini": price, "sonar": price},
+                                   agreement="agree")
 
     class _Score:
         score = 80.0
@@ -202,10 +220,12 @@ def calls(monkeypatch):
 
 
 def _req(country: str, **kw) -> EvaluateRequest:
+    # A cosmetic chip that changes nothing. It was "Dents" until 3 Dec 2026,
+    # when dents, rust or stains started sending an item to a person.
     body = dict(
         category="refrigerator", brand="Samsung", model="RT34K5532S8",
         age_years=2, condition_grade="B", condition_score=70,
-        defects=[{"type": "cosmetic_dent", "description": "Dents", "severity": "medium"}],
+        defects=[{"type": "cosmetic_scratch", "description": "Scratches", "severity": "medium"}],
         seller_asking_price=None, seller_name="Test Seller",
         seller_phone={"KE": "0712345678", "UG": "0772123456", "NG": "08031234567"}[country],
         image_urls=[], image_data=[],
@@ -228,14 +248,15 @@ class TestLocalMarketEvaluation:
         router.evaluate_trade_in(_req(country), db)
         assert calls["search_internet_price"][0]["country"] == country
 
-    def test_priced_in_local_currency_and_sent_to_a_person(self, db, calls, country, currency):
+    def test_priced_in_local_currency_and_shown_the_offer_as_in_kenya(self, db, calls, country, currency):
         out = router.evaluate_trade_in(_req(country), db)
         assert out.currency_code == currency
         assert out.country == country
-        assert out.decision == "review"
-        assert out.confidence_score <= LOCAL_PRICING_CONFIDENCE_CAP
+        # Verified new price, 2 years old, no fault, a fridge, within the limits.
+        assert out.decision == "negotiate" and out.confidence_score >= 80
         assert out.opening_offer > 10_000  # local units, not a KES-sized number
-        assert out.opening_offer % get_currency_config(country)["round_step"] == 0
+        step = get_currency_config(country)["round_step"]
+        assert out.opening_offer % step == 0 and out.acquisition_ceiling % step == 0
 
     def test_kes_tracker_is_not_written(self, db, calls, country, currency):
         router.evaluate_trade_in(_req(country), db)
@@ -306,7 +327,7 @@ class TestLabelLookupReturnsBrand:
 
 class TestLeadQualification:
     """Kenya keeps the KES lead floor; every Uganda/Nigeria evaluation is
-    confirmed by hand, so the local team hears about each one."""
+    new markets, so the local team hears about each one."""
 
     def _vs(self, offer, currency, country):
         return {"seller_phone": "256772123456", "opening_offer": offer,

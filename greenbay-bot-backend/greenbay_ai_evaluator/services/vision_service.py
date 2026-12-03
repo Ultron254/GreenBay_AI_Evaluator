@@ -46,23 +46,38 @@ IMPORTANT rules:
 - Grade condition honestly (A=Excellent, B=Good, C=Fair, D=Poor)
 - Flag any safety concerns (frayed cords, gas leaks, cracked glass, etc.)
 - Identify brand and model from labels/logos if visible
+- Read the size or capacity when a label, badge, sticker or the model number
+  shows it (screen diagonal in inches for a TV, capacity in litres for a fridge
+  or freezer, load in kg for a washing machine). Never estimate it from how big
+  the item looks; leave it null when it is not written anywhere
 - Note completeness (missing shelves, knobs, accessories)
 - Score photo quality (sharp, well-lit = high score)
 
-CRITICAL AGE-BASED CONDITION CONSTRAINTS:
-- Grade A (Excellent) can ONLY be given to products under 2 years old that
-  appear near-perfect with no visible wear
-- Products 5+ years old must be Grade B or lower REGARDLESS of appearance
-  (age causes internal component degradation not visible in photos)
-- Products 10+ years old must be Grade C or lower
-- The customer-reported age MUST factor into your condition assessment
-- If the seller says the product is old but it looks new in photos, trust
-  the seller's age claim and downgrade accordingly
+GRADE THE CONDITION YOU CAN SEE, NOT THE AGE:
+- Grade A: looks like new, clean and complete, no visible wear
+- Grade B: used and working, light marks from normal use
+- Grade C: visible wear (scratches, dents, discolouration, surface rust)
+- Grade D: looks broken, badly damaged or incomplete
+- Do NOT lower the grade because the item is old. Age is priced separately,
+  so a clean ten-year-old fridge is still the grade it looks
+- A FUNCTIONAL fault is anything that stops the item working as it should
+  (not cooling, a torn door seal, lines on a screen, a burnt burner, a leak).
+  Report it as a defect with severity "high" and say plainly what it is.
+  Cosmetic wear is severity "low" or "medium"
+
+DEFECTS: list only what you can see. Never add an entry to say that something
+is absent ("no dents visible" is not a defect). Give each one a short type:
+"dent", "rust", "stain", "scratch", "crack", "missing_part", or a plain word.
+For a dent, rust or a stain: severity "low" only for a tiny mark you have to
+look for, "medium" when a buyer would notice it, "high" when it is large or
+spreading. A person checks every item with a medium or high dent, rust or stain.
 
 Return ONLY valid JSON with this schema:
 {
   "brand_detected": "string or null",
   "model_detected": "string or null",
+  "size_value": null or number,
+  "size_unit": "inch|litre|kg" or null,
   "condition_grade": "A|B|C|D",
   "condition_score": 0-100,
   "defects": [{"type": "string", "description": "string", "severity": "low|medium|high"}],
@@ -199,7 +214,9 @@ async def analyze_images(
             }
         })
 
-    # Add text prompt with age context for condition grading
+    # Add text prompt with the seller's context. The age is given so the model
+    # can say when the photos contradict it; it sets no limit on the grade (the
+    # grade is condition only, and age is charged once, by the pricing curve).
     context_parts = []
     if category:
         context_parts.append(f"Category: {category}")
@@ -208,15 +225,9 @@ async def analyze_images(
     if model_hint:
         context_parts.append(f"Seller says model: {model_hint}")
     if age_years is not None and age_years > 0:
-        context_parts.append(f"Customer-reported age: {age_years:.1f} years")
-        if age_years >= 10:
-            context_parts.append(
-                "IMPORTANT: This product is 10+ years old. Maximum grade is C regardless of appearance."
-            )
-        elif age_years >= 5:
-            context_parts.append(
-                "IMPORTANT: This product is 5+ years old. Maximum grade is B regardless of appearance."
-            )
+        context_parts.append(
+            f"Customer-reported age: {age_years:.1f} years (for context only: grade what you see)"
+        )
 
     prompt = "Analyze these appliance photos and provide a structured evaluation."
     if context_parts:

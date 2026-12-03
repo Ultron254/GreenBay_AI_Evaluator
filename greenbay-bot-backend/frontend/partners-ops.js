@@ -1,10 +1,13 @@
 /**
  * GreenBay ops: partner swaps (Mika, Vision Plus, ...).
  *
- * Talks to the admin-keyed /tradein/partners/admin/* routes. The key is asked
+ * Talks to the staff routes under /tradein/partners/admin/*. Staff sign in
+ * with Google (staff-auth.js): the server sets a session cookie and writes
+ * the signed-in email into the credit's audit trail with every action. While
+ * Google sign-in is not set up the page asks for the admin key instead: asked
  * for once, kept in sessionStorage for this tab only, and sent in the
- * X-Admin-Key header: never in a URL. Every action needs the operator's name
- * ("You are"), which the ledger writes into the credit's audit trail.
+ * X-Admin-Key header, never in a URL; every action then needs the operator's
+ * name ("You are").
  */
 (function () {
     'use strict';
@@ -43,6 +46,9 @@
     }
 
     function actor() {
+        // Signed in with Google: the server records the session's email,
+        // whatever is sent here. With the admin key, a typed name is needed.
+        if (GBStaff.email()) return GBStaff.email();
         const v = $('#oActor').value.trim();
         if (v.length < 2) {
             toast('Add your name at the top first. Every action is recorded with it.', true);
@@ -53,14 +59,21 @@
     }
 
     async function api(path, opts) {
+        // A staff session (the cookie the server set at Google sign-in) or,
+        // while Google sign-in is not set up, the key typed into this tab.
         const key = store.get(KEY, true);
-        if (!key) { gate(); throw new Error('locked'); }
+        const signedIn = !!GBStaff.email();
+        if (!key && !signedIn) { gate(); throw new Error('locked'); }
         const o = Object.assign({ headers: {} }, opts || {});
-        o.headers = Object.assign({ 'X-Admin-Key': key }, o.headers);
+        o.headers = Object.assign(signedIn ? {} : { 'X-Admin-Key': key }, o.headers);
         if (o.json !== undefined) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(o.json); o.method = o.method || 'POST'; }
         const r = await fetch('/tradein' + path, o);
-        if (r.status === 403) { store.del(KEY, true); gate('That key was not accepted.'); throw new Error('forbidden'); }
-        if (r.status === 503) { gate('The admin key is not set on the server yet.'); throw new Error('unavailable'); }
+        if (r.status === 403) {
+            if (signedIn) { GBStaff.sessionEnded(); gate('Your sign-in has ended. Please sign in again.'); }
+            else { store.del(KEY, true); gate('That key was not accepted.'); }
+            throw new Error('forbidden');
+        }
+        if (r.status === 503 && !signedIn) { gate('The admin key is not set on the server yet.'); throw new Error('unavailable'); }
         if (!r.ok) {
             let msg = `Something went wrong (${r.status}).`;
             try { const d = (await r.json()).detail; msg = (d && (d.message || d)) || msg; } catch (_) { /* keep */ }
@@ -83,7 +96,7 @@
         const e = $('#oGateErr');
         e.hidden = !err;
         e.textContent = err || '';
-        setTimeout(() => $('#oKey').focus(), 30);
+        GBStaff.gateShown();   // Google button, or the key form when Google sign-in is not set up
     }
 
     function badge(status) { return `<span class="o-badge s-${esc(status)}">${esc(STATUS[status] || status)}</span>`; }
@@ -492,7 +505,7 @@
             $('#oKey').value = '';
             start();
         });
-        $('#oSignOut').addEventListener('click', () => { store.del(KEY, true); gate(); });
+        $('#oSignOut').addEventListener('click', () => GBStaff.signOut());
         $$('.o-tabs [role=tab]').forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
         $('#oCreditFilter').addEventListener('submit', (e) => { e.preventDefault(); loadCredits(); });
         $('#rCode').addEventListener('change', lookupCode);
@@ -507,6 +520,6 @@
         $('#dClose').addEventListener('click', () => { $('#oDrawer').hidden = true; });
         $('#oDrawer').addEventListener('click', (e) => { if (e.target.id === 'oDrawer') $('#oDrawer').hidden = true; });
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#oDrawer').hidden = true; });
-        if (store.get(KEY, true)) start(); else gate();
+        GBStaff.boot({ start, gate });
     });
 })();
