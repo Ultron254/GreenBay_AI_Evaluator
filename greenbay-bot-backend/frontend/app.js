@@ -2173,8 +2173,8 @@ function showOtherOptions(heading) {
     const currency = curSym();
     const offer = data.opening_offer || 0;
     // 10% to the nearest 100 (halves up), the rest as the balance: the two
-    // add up to the offer and match the rejection-choice route (router.py,
-    // option B: CHANGE BOTH TOGETHER).
+    // add up to the offer and match the server's option B (router.py:
+    // CHANGE BOTH TOGETHER).
     const upfront = Math.floor(offer / 1000 + 0.5 + 1e-9) * 100;
     const balance = offer - upfront;
     panel.innerHTML = `
