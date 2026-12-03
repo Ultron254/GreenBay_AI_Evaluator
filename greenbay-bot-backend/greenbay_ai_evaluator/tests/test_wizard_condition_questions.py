@@ -137,3 +137,19 @@ class TestWizardPayloadUnderNode:
         got = self._run({"condition": "wear_faults", "conditionGrade": "C", "defects": ["noisy"],
                          "issues": "door hinge loose", "visibleWear": True})
         assert [d["type"] for d in got["defects"]] == ["noisy", "visible_wear", "user_reported"]
+
+
+def test_the_age_list_reaches_the_partner_nominal_credit():
+    """Partner credit is a flat KES 500 from 12 years. The oldest age choice
+    used to send 10, so the form could never reach that rule."""
+    import pathlib
+    import re
+
+    html = (pathlib.Path(__file__).resolve().parents[2] / "frontend" / "index.html").read_text(encoding="utf-8")
+    select = re.search(r'<select[^>]*id="ageSelect".*?</select>', html, flags=re.S).group(0)
+    values = [float(v) for v in re.findall(r'<option value="([0-9.]+)"', select)]
+    assert values == sorted(values)
+    assert max(values) >= 12
+    from greenbay_ai_evaluator.partners import rules
+    nominal_age = getattr(rules, "NOMINAL_AGE_YEARS", 12)
+    assert max(values) >= nominal_age
