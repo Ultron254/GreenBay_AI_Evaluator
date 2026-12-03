@@ -744,6 +744,15 @@ def test_browser_and_server_agree_on_brand_spellings():
     assert [bool(g) for g in got] == [bool(c[2]) for c in cases]
 
 
+def test_a_partner_accept_does_not_ask_for_a_hand_over_choice():
+    """A partner swap has no pickup or outlet choice (the team calls to book
+    the check), so the chat panel must not say "choose how you'd like to hand
+    it over" before partnerRender shows the reference."""
+    src = (_FRONTEND / "app.js").read_text(encoding="utf-8")
+    body = src[src.index("async function acceptOffer("):src.index("function dealSummary(")]
+    assert body.index("partnerRender('accepted'") < body.index("choose how you'd like to hand it over")
+
+
 def normalise_in(cfg, brand) -> bool:
     """The browser only knows the brand names, not the aliases: a label that
     reads an alias is let through by the server, so the browser must never be

@@ -68,6 +68,15 @@ class TestLongWaitIsAcknowledged:
     def test_a_still_working_message_exists(self, app_js: str):
         assert "Still working" in app_js
 
+    def test_progress_stops_once_the_answer_is_on_screen(self, app_js: str):
+        # A quick answer (a partner refusal, a review) was followed in the chat
+        # panel by "Working out your offer…", contradicting the screen.
+        block = app_js[app_js.index("const evaluationInFlight"): app_js.index("await evaluationInFlight")]
+        assert "answered = true" in block
+        loop = block[block.index("for (let i = 0; i < steps.length; i++)"):]
+        assert loop.index("if (answered) break;") < loop.index("addChatMessage")
+        assert "if (!answered) addChatMessage('bot', 'Still working" in block
+
     def test_the_still_working_timer_is_always_cleared(self, app_js: str):
         tail = app_js[app_js.index("const stillWorking"):]
         assert "finally" in tail and "clearTimeout(stillWorking)" in tail

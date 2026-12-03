@@ -3945,8 +3945,13 @@ def rejection_choice(
         )
     elif option == "B":
         offer = vs.opening_offer or 0
-        upfront = round(offer * 0.10, -2)
-        balance = round(offer * 0.90, -2)
+        # 10% to the nearest 100, halves up, and the rest of the offer as the
+        # balance, so the two always add up to the offer. round(x, -2) is
+        # banker's rounding: KES 24,500 gave 2,400 + 22,000 = 24,400, while the
+        # wizard (frontend/app.js, showOtherOptions: CHANGE BOTH TOGETHER) had
+        # shown 2,500 + 22,100.
+        upfront = float(int(offer / 1000 + 0.5 + 1e-9) * 100)
+        balance = float(offer - upfront)
         vs.final_offer = upfront
         message = (
             f"Great choice! You'll receive {currency} {upfront:,.0f} upfront, "

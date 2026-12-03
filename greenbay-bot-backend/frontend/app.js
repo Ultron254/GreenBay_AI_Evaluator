@@ -1287,8 +1287,8 @@ async function handleVideoUpload(files) {
         addChatMessage(
             'bot',
             frames.length
-                ? `Got your video — I pulled ${frames.length} frames from it to improve the assessment. Thanks!`
-                : `Got your video — I'll include it with the submission. The team will review it personally.`
+                ? `Got your video. I pulled ${frames.length} frames from it to improve the assessment. Thanks!`
+                : `Got your video. I'll include it with the submission, and the team will look at it.`
         );
         saveState();
     } catch (e) {
@@ -1511,6 +1511,11 @@ async function startAnalysis() {
     // in front of it. The animation used to finish in ~7s and the customer then
     // watched a completed progress bar for the ~30s the call actually takes.
     const evaluationInFlight = callEvaluationAPI();
+    // Once the answer is on screen the progress lines stop: a quick answer
+    // (a partner refusal, a review) used to be followed in the chat panel by
+    // "Checking current market prices…" and "Working out your offer…".
+    let answered = false;
+    evaluationInFlight.then(() => { answered = true; }, () => { answered = true; });
 
     // Animate analysis steps
     const steps = ['step-brand', 'step-condition', 'step-market', 'step-valuation'];
@@ -1518,6 +1523,7 @@ async function startAnalysis() {
 
     for (let i = 0; i < steps.length; i++) {
         await sleep(delays[i]);
+        if (answered) break;
         const el = document.getElementById(steps[i]);
         if (el) {
             el.classList.remove('active');
@@ -1541,13 +1547,13 @@ async function startAnalysis() {
     }
 
     // Keep the last step spinning until the real answer lands.
-    const lastStep = document.getElementById('step-valuation');
+    const lastStep = answered ? null : document.getElementById('step-valuation');
     if (lastStep) {
         lastStep.classList.remove('complete');
         lastStep.classList.add('active');
     }
     const stillWorking = setTimeout(() => {
-        addChatMessage('bot', 'Still working: checking a few more sources to get this right.');
+        if (!answered) addChatMessage('bot', 'Still working: checking a few more sources to get this right.');
     }, 8000);
 
     try {
@@ -2206,8 +2212,11 @@ function showOtherOptions(heading) {
     const data = state.evaluation || {};
     const currency = curSym();
     const offer = data.opening_offer || 0;
-    const upfront = Math.round(offer * 0.10 / 100) * 100;
-    const balance = Math.round(offer * 0.90 / 100) * 100;
+    // 10% to the nearest 100 (halves up), the rest as the balance: the two
+    // add up to the offer and match the server's option B (router.py:
+    // CHANGE BOTH TOGETHER).
+    const upfront = Math.floor(offer / 1000 + 0.5 + 1e-9) * 100;
+    const balance = offer - upfront;
     panel.innerHTML = `
 <h4 class="result-subtitle">${escapeHtml(panel.dataset.heading || 'You have other options.')}</h4>
 <div class="choice-list">
@@ -2583,12 +2592,14 @@ async function acceptOffer(amount) {
     }
 
     state.negotiation.status = 'accepted';
-    addChatMessage('bot', `Deal confirmed at <strong>${currency} ${formatKES(amount)}</strong>. Next, choose how you'd like to hand it over.`);
 
+    // A partner swap has no hand-over choice (our team calls to book the
+    // check), and partnerRender says so in the chat panel itself.
     if (partnerRender('accepted', state.evaluation, { amount, reference: state.partnerReference })) {
         saveState();
         return;
     }
+    addChatMessage('bot', `Deal confirmed at <strong>${currency} ${formatKES(amount)}</strong>. Next, choose how you'd like to hand it over.`);
     showPickupDropoffChoice(amount);
     saveState();
 }

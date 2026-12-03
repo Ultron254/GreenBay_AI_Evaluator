@@ -521,6 +521,34 @@ class TestSplitAndLegacyChoices:
         assert db.get(ValuationSession, vs.id).final_decision == "rejected_option_B"
         assert [m["to"] for m in outbox["emails"]] == [["leads-ug@example.test"]]
 
+    @pytest.mark.parametrize("offer, upfront", [
+        (24_500.0, 2_500.0),    # banker's rounding gave 2,400 + 22,000 = 24,400
+        (21_500.0, 2_200.0),
+        (20_000.0, 2_000.0),
+        (5_400.0, 500.0),
+        (670_000.0, 67_000.0),
+        (235_000.0, 23_500.0),
+    ])
+    def test_split_adds_up_to_the_offer(self, db, outbox, settings, offer, upfront):
+        vs = _session(db, opening_offer=offer)
+        res = router.rejection_choice(vs.id, RejectionChoiceRequest(option="B"), db)
+        assert (res.upfront_amount, res.balance_amount) == (upfront, offer - upfront)
+        assert res.upfront_amount + res.balance_amount == offer
+
+    @pytest.mark.skipif(_NODE is None, reason="node is not installed")
+    def test_the_wizard_shows_the_split_the_server_records(self, db, outbox, settings):
+        body = _js_function("showOtherOptions")
+        lines = [ln.strip() for ln in body.splitlines() if ln.strip().startswith(("const upfront", "const balance"))]
+        assert len(lines) == 2, lines
+        offers = [24_500, 21_500, 20_000, 5_400, 670_000, 235_000, 27_500, 8_200]
+        script = ("const offers = %s;\nconsole.log(JSON.stringify(offers.map(offer => { %s return [upfront, balance]; })));"
+                  % (json.dumps(offers), " ".join(lines)))
+        out = subprocess.run([_NODE, "-e", script], capture_output=True, text=True, timeout=60, check=True)
+        for offer, (js_up, js_bal) in zip(offers, json.loads(out.stdout)):
+            vs = _session(db, opening_offer=float(offer))
+            res = router.rejection_choice(vs.id, RejectionChoiceRequest(option="B"), db)
+            assert (js_up, js_bal) == (res.upfront_amount, res.balance_amount), offer
+
     def test_a_bare_option_a_reaches_the_vendor_managers(self, db, outbox, settings, monkeypatch):
         monkeypatch.setattr(settings, "vendor_manager_emails_ng", "vm-ng@example.test")
         vs = _session(db, country="NG")
@@ -983,6 +1011,12 @@ class TestCxEmail:
 class TestCopyRules:
     def test_no_em_dashes_on_the_new_screens(self):
         assert "—" not in _SECTION and "–" not in _SECTION
+
+    def test_no_em_dashes_anywhere_the_customer_reads_in_the_wizard(self):
+        # Comments may use them; nothing the page shows or the chat panel says may.
+        code = re.sub(r"/\*.*?\*/", "", APP_JS, flags=re.S)
+        code = re.sub(r"(?m)^\s*//.*$", "", code)
+        assert [ln.strip()[:80] for ln in code.splitlines() if "—" in ln or "–" in ln] == []
 
     def test_commission_is_five_percent_in_the_browser_too(self):
         assert re.search(r"const LISTING_COMMISSION_PCT = 5;", APP_JS)
