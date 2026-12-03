@@ -563,7 +563,7 @@
                         <!-- STEP 1: The appliance (type, age, condition) -->
                         <div class="wizard-step active" data-step="1" id="step1">
                             <h3>Tell us about your appliance</h3>
-                            <p class="step-description">Three quick picks. It takes about 20 seconds.</p>
+                            <p class="step-description">Four quick picks. It takes about 20 seconds.</p>
 
                             <div class="form-group">
                                 <label class="form-label" for="categorySelect">What are you selling?</label>
@@ -604,25 +604,23 @@
                             <div class="form-group">
                                 <span class="form-label" id="conditionLabel">What condition is it in?</span>
                                 <div class="chip-group" id="conditionOptions" role="radiogroup"
-                                    aria-labelledby="conditionLabel">
+                                    aria-labelledby="conditionLabel" aria-describedby="conditionHint">
                                     <button type="button" class="chip" role="radio" aria-checked="false"
-                                        data-value="new" data-grade="A" onclick="selectCondition(this)">New / sealed</button>
+                                        data-value="new" data-grade="N" onclick="selectCondition(this)">New, never used</button>
                                     <button type="button" class="chip" role="radio" aria-checked="false"
                                         data-value="like_new" data-grade="A" onclick="selectCondition(this)">Like new</button>
                                     <button type="button" class="chip" role="radio" aria-checked="false"
                                         data-value="used_good" data-grade="B" onclick="selectCondition(this)">Used, works well</button>
                                     <button type="button" class="chip" role="radio" aria-checked="false"
-                                        data-value="wear_faults" data-grade="C" onclick="selectCondition(this)">Noticeable wear or faults</button>
+                                        data-value="wear_faults" data-grade="C" onclick="selectCondition(this)">Has a fault or missing parts</button>
                                 </div>
+                                <p class="form-hint" id="conditionHint">New, never used: still boxed, or never installed.</p>
                             </div>
 
                             <div class="form-group defect-group" id="defectGroup" hidden>
                                 <span class="form-label" id="defectLabel">What's wrong with it? <span
                                         class="step-optional-badge hint-inline">Tap all that apply</span></span>
                                 <div class="chip-group chip-group-sm" id="defectOptions" aria-labelledby="defectLabel">
-                                    <button type="button" class="chip chip-sm" aria-pressed="false" data-defect="cosmetic_dent" onclick="toggleDefect(this)">Dents</button>
-                                    <button type="button" class="chip chip-sm" aria-pressed="false" data-defect="cosmetic_scratch" onclick="toggleDefect(this)">Scratches</button>
-                                    <button type="button" class="chip chip-sm" aria-pressed="false" data-defect="rust" onclick="toggleDefect(this)">Rust</button>
                                     <button type="button" class="chip chip-sm" aria-pressed="false" data-defect="missing_parts" onclick="toggleDefect(this)">Missing parts</button>
                                     <button type="button" class="chip chip-sm" aria-pressed="false" data-defect="not_cooling_heating" onclick="toggleDefect(this)">Not cooling / heating</button>
                                     <button type="button" class="chip chip-sm" aria-pressed="false" data-defect="noisy" onclick="toggleDefect(this)">Noisy</button>
@@ -632,6 +630,16 @@
                                 <input type="text" class="form-input" id="issuesInput" maxlength="500"
                                     placeholder="Anything else? (optional)"
                                     oninput="updateAnswer('issues', this.value)">
+                            </div>
+
+                            <div class="form-group">
+                                <span class="form-label" id="wearLabel">Any dents, rust or stains?</span>
+                                <div class="chip-group" id="wearOptions" role="radiogroup" aria-labelledby="wearLabel">
+                                    <button type="button" class="chip" role="radio" aria-checked="false"
+                                        data-wear="yes" onclick="selectWear(this)">Yes</button>
+                                    <button type="button" class="chip" role="radio" aria-checked="false"
+                                        data-wear="no" onclick="selectWear(this)">No</button>
+                                </div>
                             </div>
                         </div>
 
@@ -883,7 +891,7 @@
             }
         } catch(e) { localStorage.removeItem('gb_eval_state'); }
     </script>
-    <script src="app.js?v=20261130c"></script>
+    <script src="app.js?v=20261203"></script>
     <script>
         // Initialize Lucide icons
         lucide.createIcons();

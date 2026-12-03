@@ -309,8 +309,9 @@ const state = {
         age: null,
         condition: null,
         conditionGrade: null,
-        defects: [], // defect codes from the chips under "Noticeable wear or faults"
+        defects: [], // defect codes from the chips under "Has a fault or missing parts"
         issues: '',
+        visibleWear: null, // "Any dents, rust or stains?": true / false, null until answered
         modelPhoto: null, // { dataUrl }
         plateRead: 'idle', // idle | reading | done | failed
         brand: null,
@@ -488,17 +489,21 @@ const CATEGORY_NAMES = {
     other: 'Other Appliance',
 };
 
+// Dec 2026: "new" is graded N (new, never used, priced above like new).
+// "wear_faults" keeps its code; dents, rust and stains have their own question.
 const CONDITION_LABELS = {
-    new: 'New / sealed',
+    new: 'New, never used',
     like_new: 'Like new',
     used_good: 'Used, works well',
-    wear_faults: 'Noticeable wear or faults',
+    wear_faults: 'Has a fault or missing parts',
     not_working: 'Does not turn on',
 };
 
-// Defect chips under "Noticeable wear or faults". The code is the defect type
-// the engine prices (unknown codes take the default deduction); "rust" keeps
-// the existing hard-reject rule and "not_working" sends the item to the team.
+// Defect chips under "Has a fault or missing parts". The code is the defect
+// type the engine reads: a missing part is 5% off, a fault sends the item to a
+// person, and "not_working" turns it down. Dents, Scratches and Rust have no
+// chip since Dec 2026 (the dents, rust or stains question replaced them); their
+// labels stay for answers saved in a browser before then.
 const DEFECT_LABELS = {
     cosmetic_dent: 'Dents',
     cosmetic_scratch: 'Scratches',
@@ -624,7 +629,8 @@ function isStepValid(step) {
         case 1: return !!a.category
             && (a.category !== 'other' || (a.otherDescription || '').trim().length >= 2)
             && a.age !== null && a.age !== undefined
-            && !!a.condition;
+            && !!a.condition
+            && typeof a.visibleWear === 'boolean';
         // Partner site: the brand is the partner's; a label that reads another
         // brand (partnerBrandMismatch) stops the swap here, with a reason on screen.
         case 2: return a.photos.length >= 3 && (GB_PARTNER ? !a.partnerBrandMismatch : !!a.brand) && a.plateRead !== 'reading';
@@ -701,6 +707,13 @@ function restoreSelections() {
         const on = chip.dataset.value === a.condition;
         chip.classList.toggle('selected', on);
         chip.setAttribute('aria-checked', on ? 'true' : 'false');
+        // An answer saved before Dec 2026 holds the old grade for "new" (A).
+        if (on && chip.dataset.grade) a.conditionGrade = chip.dataset.grade;
+    });
+    document.querySelectorAll('#wearOptions .chip').forEach(chip => {
+        const on = typeof a.visibleWear === 'boolean' && (chip.dataset.wear === 'yes') === a.visibleWear;
+        chip.classList.toggle('selected', on);
+        chip.setAttribute('aria-checked', on ? 'true' : 'false');
     });
     const defectGroup = document.getElementById('defectGroup');
     if (defectGroup) defectGroup.hidden = a.condition !== 'wear_faults';
@@ -762,6 +775,14 @@ function selectCondition(el) {
     saveState();
 }
 
+/** "Any dents, rust or stains?" Yes / No. Yes sends the item to a person. */
+function selectWear(el) {
+    state.answers.visibleWear = el.dataset.wear === 'yes';
+    restoreSelections();
+    refreshNext();
+    saveState();
+}
+
 function toggleDefect(el) {
     const code = el.dataset.defect;
     const list = state.answers.defects || [];
@@ -772,12 +793,33 @@ function toggleDefect(el) {
     saveState();
 }
 
-/** Grade and 0-100 score the engine receives, from the condition + defect chips. */
+/** Grade and 0-100 score the engine receives, from the condition + defect chips.
+ * The grade is the seller's (N, A, B or C); with dents, rust or stains the
+ * engine prices the guide figure at C itself. */
 function conditionForEngine() {
     const a = state.answers;
     if ((a.defects || []).indexOf('not_working') !== -1) return { grade: 'D', score: 10 };
     const scores = { new: 98, like_new: 90, used_good: 70, wear_faults: 45 };
-    return { grade: a.conditionGrade || 'B', score: scores[a.condition] || 60 };
+    const score = scores[a.condition] || 60;
+    return { grade: a.conditionGrade || 'B', score: a.visibleWear === true ? Math.min(score, 45) : score };
+}
+
+/** Defect entries the engine receives: the fault chips, the dents, rust or
+ * stains answer (also sent as visible_wear; the entry lets an older backend
+ * and the lead email show it) and the typed note. */
+function defectsForEngine() {
+    const a = state.answers;
+    const defects = (a.defects || []).map(code => ({
+        type: code, description: DEFECT_LABELS[code] || code, severity: 'medium',
+    }));
+    if (a.visibleWear === true) {
+        defects.push({ type: 'visible_wear', description: 'Dents, rust or stains', severity: 'medium' });
+    }
+    const note = (a.issues || '').trim();
+    if (note) {
+        defects.push({ type: 'user_reported', description: note.slice(0, 500), severity: 'medium' });
+    }
+    return defects;
 }
 
 function selectCategoryFromLanding(cat) {
@@ -1420,7 +1462,7 @@ function mirrorStepToChat(step) {
     const ageText = a.age === null || a.age === undefined ? '' : (a.age < 1 ? 'under 1 year old' : `${a.age} years old`);
     const messages = {
         1: () => a.category
-            ? `<strong>${CATEGORY_NAMES[a.category] || a.category}</strong>${a.category === 'other' && a.otherDescription ? ' (' + escapeHtml(a.otherDescription) + ')' : ''}, ${ageText}, ${CONDITION_LABELS[a.condition] || ''}${(a.defects || []).length ? ': ' + a.defects.map(d => DEFECT_LABELS[d] || d).join(', ') : ''}`
+            ? `<strong>${CATEGORY_NAMES[a.category] || a.category}</strong>${a.category === 'other' && a.otherDescription ? ' (' + escapeHtml(a.otherDescription) + ')' : ''}, ${ageText}, ${CONDITION_LABELS[a.condition] || ''}${(a.defects || []).length ? ': ' + a.defects.map(d => DEFECT_LABELS[d] || d).join(', ') : ''}${a.visibleWear === true ? ', with dents, rust or stains' : a.visibleWear === false ? ', no dents, rust or stains' : ''}`
             : null,
         2: () => `${a.photos.length} photos`
             + (a.brand ? ` · Brand: <strong>${escapeHtml(a.brand)}</strong>` : '')
@@ -1542,15 +1584,10 @@ function buildAnalysisProgressHTML() {
 async function callEvaluationAPI() {
     const a = state.answers;
 
-    // Grade + score from the condition picks; defects from the chips and note.
+    // Grade + score from the condition picks; defects from the chips, the
+    // dents, rust or stains answer and the note.
     const cond = conditionForEngine();
-    const defects = (a.defects || []).map(code => ({
-        type: code, description: DEFECT_LABELS[code] || code, severity: 'medium',
-    }));
-    const note = (a.issues || '').trim();
-    if (note) {
-        defects.push({ type: 'user_reported', description: note.slice(0, 500), severity: 'medium' });
-    }
+    const defects = defectsForEngine();
 
     // Per-category retail guess in KES. Declared as category_default so the
     // engine never counts it as a verified price; for Uganda/Nigeria the
@@ -1580,6 +1617,7 @@ async function callEvaluationAPI() {
         condition_grade: cond.grade,
         condition_score: cond.score,
         defects: defects,
+        visible_wear: a.visibleWear === true,
         seller_asking_price: a.price || null,
         seller_name: a.sellerName || null,
         seller_phone: a.sellerPhone || null,
@@ -1767,7 +1805,9 @@ function showResults(data) {
     const needsPerson = partnerOffer ? false
         : (confidence < 80 || data.decision === 'review' || data.decision === 'redirect_to_agents');
     const product = `${escapeHtml(a.brand || '')} ${CATEGORY_NAMES[a.category] || ''}`.trim();
-    const conditionText = CONDITION_LABELS[a.condition] || '';
+    // With dents, rust or stains the backend grades the item C: say why.
+    const conditionText = (CONDITION_LABELS[a.condition] || '')
+        + (a.visibleWear === true && a.condition ? ', with dents, rust or stains' : '');
     const currency = data.currency_code || MARKET.currency;
     const resultsStep = document.getElementById('stepResults');
 
