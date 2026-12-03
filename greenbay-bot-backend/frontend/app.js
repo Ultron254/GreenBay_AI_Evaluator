@@ -2166,8 +2166,11 @@ function showOtherOptions(heading) {
     const data = state.evaluation || {};
     const currency = curSym();
     const offer = data.opening_offer || 0;
-    const upfront = Math.round(offer * 0.10 / 100) * 100;
-    const balance = Math.round(offer * 0.90 / 100) * 100;
+    // 10% to the nearest 100 (halves up), the rest as the balance: the two
+    // add up to the offer and match the rejection-choice route (router.py,
+    // option B: CHANGE BOTH TOGETHER).
+    const upfront = Math.floor(offer / 1000 + 0.5 + 1e-9) * 100;
+    const balance = offer - upfront;
     panel.innerHTML = `
 <h4 class="result-subtitle">${escapeHtml(panel.dataset.heading || 'You have other options.')}</h4>
 <div class="choice-list">
