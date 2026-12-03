@@ -1469,6 +1469,11 @@ async function startAnalysis() {
     // in front of it. The animation used to finish in ~7s and the customer then
     // watched a completed progress bar for the ~30s the call actually takes.
     const evaluationInFlight = callEvaluationAPI();
+    // Once the answer is on screen the progress lines stop: a quick answer
+    // (a partner refusal, a review) used to be followed in the chat panel by
+    // "Checking current market prices…" and "Working out your offer…".
+    let answered = false;
+    evaluationInFlight.then(() => { answered = true; }, () => { answered = true; });
 
     // Animate analysis steps
     const steps = ['step-brand', 'step-condition', 'step-market', 'step-valuation'];
@@ -1476,6 +1481,7 @@ async function startAnalysis() {
 
     for (let i = 0; i < steps.length; i++) {
         await sleep(delays[i]);
+        if (answered) break;
         const el = document.getElementById(steps[i]);
         if (el) {
             el.classList.remove('active');
@@ -1499,13 +1505,13 @@ async function startAnalysis() {
     }
 
     // Keep the last step spinning until the real answer lands.
-    const lastStep = document.getElementById('step-valuation');
+    const lastStep = answered ? null : document.getElementById('step-valuation');
     if (lastStep) {
         lastStep.classList.remove('complete');
         lastStep.classList.add('active');
     }
     const stillWorking = setTimeout(() => {
-        addChatMessage('bot', 'Still working: checking a few more sources to get this right.');
+        if (!answered) addChatMessage('bot', 'Still working: checking a few more sources to get this right.');
     }, 8000);
 
     try {
