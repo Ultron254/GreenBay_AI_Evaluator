@@ -2552,12 +2552,14 @@ async function acceptOffer(amount) {
     }
 
     state.negotiation.status = 'accepted';
-    addChatMessage('bot', `Deal confirmed at <strong>${currency} ${formatKES(amount)}</strong>. Next, choose how you'd like to hand it over.`);
 
+    // A partner swap has no hand-over choice (our team calls to book the
+    // check), and partnerRender says so in the chat panel itself.
     if (partnerRender('accepted', state.evaluation, { amount, reference: state.partnerReference })) {
         saveState();
         return;
     }
+    addChatMessage('bot', `Deal confirmed at <strong>${currency} ${formatKES(amount)}</strong>. Next, choose how you'd like to hand it over.`);
     showPickupDropoffChoice(amount);
     saveState();
 }
