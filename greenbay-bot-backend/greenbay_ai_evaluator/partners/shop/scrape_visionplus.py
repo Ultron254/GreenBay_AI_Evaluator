@@ -174,8 +174,11 @@ def _product(raw: dict, specs: list[dict]) -> dict:
     highlights = _short_bullets(raw.get("short_description", ""))
     full: list[dict] = []
     seen: set[str] = set()
-    tables = _desc_tables(raw.get("description", ""))
-    for row in list(specs) + tables + attrs + [h for h in highlights if h["label"]]:
+    # Not the long description's tables: on some Vision Plus products they
+    # hold another product's spec (a water dispenser's table sits hidden in
+    # cooker, fridge and washer descriptions) and visionplus.co.ke never shows
+    # them. Mirror only what their product page shows.
+    for row in list(specs) + attrs + [h for h in highlights if h["label"]]:
         key = row["label"].lower()
         if key and key not in seen and row["value"]:
             seen.add(key)

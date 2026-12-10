@@ -1,5 +1,5 @@
 {
- "scraped_at": "2026-12-10T10:05:06+00:00",
+ "scraped_at": "2026-12-10T11:20:48+00:00",
  "source": "https://visionplus.co.ke",
  "platform": "WooCommerce Store API (wp-json/wc/store/v1)",
  "categories": [
@@ -585,42 +585,6 @@
      "value": "32″"
     },
     {
-     "label": "Speaker output",
-     "value": "2 × 8W (8Ω)"
-    },
-    {
-     "label": "Equalizer",
-     "value": "Yes"
-    },
-    {
-     "label": "Digital TV",
-     "value": "DVB-T / T2 / C, DVB-S / S2 (terrestrial, cable & satellite)"
-    },
-    {
-     "label": "Electronic Programme Guide (EPG)",
-     "value": "Yes"
-    },
-    {
-     "label": "AV input",
-     "value": "480i, 480p, 576i, 576p"
-    },
-    {
-     "label": "Wall-mount (VESA) hole pattern",
-     "value": "100 × 100 mm"
-    },
-    {
-     "label": "User manual, remote control & batteries",
-     "value": "Included"
-    },
-    {
-     "label": "Table stand",
-     "value": "Included"
-    },
-    {
-     "label": "Wall-mount bracket",
-     "value": "Optional (sold separately)"
-    },
-    {
      "label": "Panel",
      "value": "QLED (quantum dot), frameless"
     },
@@ -960,42 +924,6 @@
      "value": "43″"
     },
     {
-     "label": "Speaker output",
-     "value": "2 × 8W (8Ω)"
-    },
-    {
-     "label": "Equalizer",
-     "value": "Yes"
-    },
-    {
-     "label": "Digital TV",
-     "value": "DVB-T / T2 / C, DVB-S / S2 (terrestrial, cable & satellite)"
-    },
-    {
-     "label": "Electronic Programme Guide (EPG)",
-     "value": "Yes"
-    },
-    {
-     "label": "AV input",
-     "value": "480i, 480p, 576i, 576p"
-    },
-    {
-     "label": "Wall-mount (VESA) hole pattern",
-     "value": "200 × 200 mm"
-    },
-    {
-     "label": "User manual, remote control & batteries",
-     "value": "Included"
-    },
-    {
-     "label": "Table stand",
-     "value": "Included"
-    },
-    {
-     "label": "Wall-mount bracket",
-     "value": "Optional (sold separately)"
-    },
-    {
      "label": "Panel",
      "value": "QLED (quantum dot), frameless"
     },
@@ -1116,42 +1044,9 @@
     {
      "label": "Model",
      "value": "VPFR138DD-B"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Only 17 left in stock",
    "tags": []
@@ -1245,56 +1140,16 @@
      "value": "VPHP1NC"
     },
     {
-     "label": "Output Power",
-     "value": "1000W (Max Power)"
-    },
-    {
-     "label": "Premium Feature",
-     "value": "Dolby Audio"
-    },
-    {
-     "label": "Speaker (SUB)",
-     "value": "8” x 1"
-    },
-    {
-     "label": "Speaker (BAR)",
-     "value": "95mm W * 54mm H” x3"
-    },
-    {
-     "label": "Speaker (SURROUND)",
-     "value": "2.25″ X2"
-    },
-    {
-     "label": "Inputs",
-     "value": "BT/ AUX / HDMI (ARC) / OPT / USB"
-    },
-    {
-     "label": "Frequency Response",
-     "value": "45Hz-20KHz"
-    },
-    {
-     "label": "Impedance",
-     "value": "8Ω*4+8Ω"
-    },
-    {
-     "label": "Power Input",
-     "value": "110V-240V~50Hz/60Hz"
-    },
-    {
-     "label": "Colour",
-     "value": "Black"
-    },
-    {
-     "label": "FM Radio",
-     "value": "None"
-    },
-    {
      "label": "Noise Cancellation",
      "value": "Hybrid Active Noise Cancelling, up to 35±3dB"
     },
     {
      "label": "Driver Unit",
      "value": "40mm"
+    },
+    {
+     "label": "Frequency Response",
+     "value": "20Hz–20kHz"
     },
     {
      "label": "Bluetooth",
@@ -1415,56 +1270,16 @@
      "value": "VP2122SB"
     },
     {
-     "label": "Output Power",
-     "value": "1000W (Max Power)"
-    },
-    {
-     "label": "Premium Feature",
-     "value": "Dolby Audio"
-    },
-    {
-     "label": "Speaker (SUB)",
-     "value": "8” x 1"
-    },
-    {
-     "label": "Speaker (BAR)",
-     "value": "95mm W * 54mm H” x3"
-    },
-    {
-     "label": "Speaker (SURROUND)",
-     "value": "2.25″ X2"
-    },
-    {
-     "label": "Inputs",
-     "value": "BT/ AUX / HDMI (ARC) / OPT / USB"
-    },
-    {
-     "label": "Frequency Response",
-     "value": "45Hz-20KHz"
-    },
-    {
-     "label": "Impedance",
-     "value": "8Ω*4+8Ω"
-    },
-    {
-     "label": "Power Input",
-     "value": "110V-240V~50Hz/60Hz"
-    },
-    {
-     "label": "Colour",
-     "value": "Black"
-    },
-    {
-     "label": "FM Radio",
-     "value": "None"
-    },
-    {
      "label": "Channels",
      "value": "2.1CH"
     },
     {
      "label": "Power output",
      "value": "480W Total Speaker Power"
+    },
+    {
+     "label": "Premium Feature",
+     "value": "Dolby Audio"
     },
     {
      "label": "Sub woofer Speaker",
@@ -1583,52 +1398,12 @@
      "value": "VP7141SB"
     },
     {
-     "label": "Output Power",
-     "value": "1000W (Max Power)"
+     "label": "Power output",
+     "value": "1600W Max Power"
     },
     {
      "label": "Premium Feature",
-     "value": "Dolby Audio"
-    },
-    {
-     "label": "Speaker (SUB)",
-     "value": "8” x 1"
-    },
-    {
-     "label": "Speaker (BAR)",
-     "value": "95mm W * 54mm H” x3"
-    },
-    {
-     "label": "Speaker (SURROUND)",
-     "value": "2.25″ X2"
-    },
-    {
-     "label": "Inputs",
-     "value": "BT/ AUX / HDMI (ARC) / OPT / USB"
-    },
-    {
-     "label": "Frequency Response",
-     "value": "45Hz-20KHz"
-    },
-    {
-     "label": "Impedance",
-     "value": "8Ω*4+8Ω"
-    },
-    {
-     "label": "Power Input",
-     "value": "110V-240V~50Hz/60Hz"
-    },
-    {
-     "label": "Colour",
-     "value": "Black"
-    },
-    {
-     "label": "FM Radio",
-     "value": "None"
-    },
-    {
-     "label": "Power output",
-     "value": "1600W Max Power"
+     "value": "Dolby Atmos (7.1.4 channel)"
     },
     {
      "label": "Sub woofer Speaker",
@@ -1731,42 +1506,9 @@
     {
      "label": "Model",
      "value": "VPFR410NSS-B-1"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": false,
    "stock_status": "Out of stock",
    "tags": [
@@ -1833,50 +1575,9 @@
     {
      "label": "Model",
      "value": "VPSC3150B"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "15 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "14 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Cooling Power",
-     "value": "90W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
-    },
-    {
-     "label": "Cold Water Temperature",
-     "value": "5°C – 10°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "15 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "14 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": false,
    "stock_status": "Out of stock",
    "tags": []
@@ -2076,50 +1777,9 @@
     {
      "label": "Model",
      "value": "VPWD3SC"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "15 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "14 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Cooling Power",
-     "value": "90W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
-    },
-    {
-     "label": "Cold Water Temperature",
-     "value": "5°C – 10°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "15 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "14 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Low on stock",
    "tags": []
@@ -2224,42 +1884,9 @@
     {
      "label": "Compressor warranty",
      "value": "3 years"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Only 20 left in stock",
    "tags": []
@@ -2345,178 +1972,6 @@
     {
      "label": "Model",
      "value": "VP8855QV"
-    },
-    {
-     "label": "Backlight Type",
-     "value": "DLED"
-    },
-    {
-     "label": "Aspect Ratio",
-     "value": "16:9"
-    },
-    {
-     "label": "Resolution/",
-     "value": "3840×2160"
-    },
-    {
-     "label": "Refresh Rate",
-     "value": "60Hz"
-    },
-    {
-     "label": "Luminance",
-     "value": "250 cd/m²±10%"
-    },
-    {
-     "label": "Contrast Ratio",
-     "value": "1200:1"
-    },
-    {
-     "label": "Display Colors",
-     "value": "1.07G (8bits + FRC )"
-    },
-    {
-     "label": "Response Time",
-     "value": "8ms"
-    },
-    {
-     "label": "View Angle",
-     "value": "178H/178V"
-    },
-    {
-     "label": "OSD Language/OSD",
-     "value": "English, French, German, Italian, Spanish, Portuguese"
-    },
-    {
-     "label": "Sleep Timers",
-     "value": "Yes"
-    },
-    {
-     "label": "Auto Shut off",
-     "value": "Yes"
-    },
-    {
-     "label": "Hotel Mode",
-     "value": "Yes"
-    },
-    {
-     "label": "Max Storage Channels",
-     "value": "ATV:99CH，DVB-T2:700CH，DVB-S2:3000CH"
-    },
-    {
-     "label": "HDMI Version/HDMI",
-     "value": "2.0 HDCP Version:2.2"
-    },
-    {
-     "label": "USB Chanel Function/USB",
-     "value": "SW Upgrade、Multimedia"
-    },
-    {
-     "label": "Other",
-     "value": "EPG，Subtitle，LCN"
-    },
-    {
-     "label": "CPU",
-     "value": "4 x CA53             1.5GHz"
-    },
-    {
-     "label": "GPU",
-     "value": "MaliG52MC1         470MHz"
-    },
-    {
-     "label": "RAM",
-     "value": "1.5GB"
-    },
-    {
-     "label": "FLASH Memory",
-     "value": "4GB"
-    },
-    {
-     "label": "WIFI",
-     "value": "2.4G,Support 802.11b/g/n   Bluetooth"
-    },
-    {
-     "label": "Ethernet/",
-     "value": "10M/100M"
-    },
-    {
-     "label": "Android",
-     "value": "Vidaa OS U4.1"
-    },
-    {
-     "label": "App",
-     "value": "Netflix，youtube，prime video, Showmax"
-    },
-    {
-     "label": "TV Input",
-     "value": "ATV/DVB-C/DVB-T2/DVB-S2"
-    },
-    {
-     "label": "Video System",
-     "value": "ATV:PAL, SECAM DTV: MPEG-2, MPEG-4, H.265.Main@L5.1-1920*1080@60fps"
-    },
-    {
-     "label": "Sound System",
-     "value": "ATV:BG, DK, I, NICAM / A2 DTV:MPEG-1 layer 1/2,MPEG-2 layer 2/AC3/EAC3"
-    },
-    {
-     "label": "HDMI Video Format",
-     "value": "480i, 480p, 720p, 1080i, 1080p, 2160P"
-    },
-    {
-     "label": "USB Connection/USB",
-     "value": "Photo jpg/jpeg/bmp/png"
-    },
-    {
-     "label": "Movie",
-     "value": "avi/mpg/ts/mov/mkv/dat/mp4/vob/3gp/ogg/ts/tp/trp/webm"
-    },
-    {
-     "label": "Music",
-     "value": "mp3/aac/m4a/flac"
-    },
-    {
-     "label": "Subtitle",
-     "value": "srt/sub/smi"
-    },
-    {
-     "label": "Color Temperature",
-     "value": "Normal、Warm、Cool"
-    },
-    {
-     "label": "Backlight Adjustable",
-     "value": "No"
-    },
-    {
-     "label": "De-interlace",
-     "value": "3D"
-    },
-    {
-     "label": "Comb Filter",
-     "value": "3D"
-    },
-    {
-     "label": "Speaker Power",
-     "value": "10Wx2"
-    },
-    {
-     "label": "Stereo",
-     "value": "Yes"
-    },
-    {
-     "label": "Input/Output terminal",
-     "value": "RJ45*1，OPTICAL*1，(RCA)AV IN*1，RF IN*2,HDMI*3, USB*2,EARPHONE OUT*1"
-    },
-    {
-     "label": "Working Power Consumption",
-     "value": "43KV: ≤ 85W 50KV: ≤ 110W 55KV: ≤ 150W 65KV: ≤ 200W"
-    },
-    {
-     "label": "Stand by Power consumption",
-     "value": "≤ 0.5W"
-    },
-    {
-     "label": "AC Power Supply",
-     "value": "AC100-240V,50/60Hz"
     }
    ],
    "dimensions": [],
@@ -2616,178 +2071,6 @@
     {
      "label": "Model",
      "value": "VP8850QV"
-    },
-    {
-     "label": "Backlight Type",
-     "value": "DLED"
-    },
-    {
-     "label": "Aspect Ratio",
-     "value": "16:9"
-    },
-    {
-     "label": "Resolution/",
-     "value": "3840×2160"
-    },
-    {
-     "label": "Refresh Rate",
-     "value": "60Hz"
-    },
-    {
-     "label": "Luminance",
-     "value": "250 cd/m²±10%"
-    },
-    {
-     "label": "Contrast Ratio",
-     "value": "1200:1"
-    },
-    {
-     "label": "Display Colors",
-     "value": "1.07G (8bits + FRC )"
-    },
-    {
-     "label": "Response Time",
-     "value": "8ms"
-    },
-    {
-     "label": "View Angle",
-     "value": "178H/178V"
-    },
-    {
-     "label": "OSD Language/OSD",
-     "value": "English, French, German, Italian, Spanish, Portuguese"
-    },
-    {
-     "label": "Sleep Timers",
-     "value": "Yes"
-    },
-    {
-     "label": "Auto Shut off",
-     "value": "Yes"
-    },
-    {
-     "label": "Hotel Mode",
-     "value": "Yes"
-    },
-    {
-     "label": "Max Storage Channels",
-     "value": "ATV:99CH，DVB-T2:700CH，DVB-S2:3000CH"
-    },
-    {
-     "label": "HDMI Version/HDMI",
-     "value": "2.0 HDCP Version:2.2"
-    },
-    {
-     "label": "USB Chanel Function/USB",
-     "value": "SW Upgrade、Multimedia"
-    },
-    {
-     "label": "Other",
-     "value": "EPG，Subtitle，LCN"
-    },
-    {
-     "label": "CPU",
-     "value": "4 x CA53             1.5GHz"
-    },
-    {
-     "label": "GPU",
-     "value": "MaliG52MC1         470MHz"
-    },
-    {
-     "label": "RAM",
-     "value": "1.5GB"
-    },
-    {
-     "label": "FLASH Memory",
-     "value": "4GB"
-    },
-    {
-     "label": "WIFI",
-     "value": "2.4G,Support 802.11b/g/n   Bluetooth"
-    },
-    {
-     "label": "Ethernet/",
-     "value": "10M/100M"
-    },
-    {
-     "label": "Android",
-     "value": "Vidaa OS U4.1"
-    },
-    {
-     "label": "App",
-     "value": "Netflix，youtube，prime video, Showmax"
-    },
-    {
-     "label": "TV Input",
-     "value": "ATV/DVB-C/DVB-T2/DVB-S2"
-    },
-    {
-     "label": "Video System",
-     "value": "ATV:PAL, SECAM DTV: MPEG-2, MPEG-4, H.265.Main@L5.1-1920*1080@60fps"
-    },
-    {
-     "label": "Sound System",
-     "value": "ATV:BG, DK, I, NICAM / A2 DTV:MPEG-1 layer 1/2,MPEG-2 layer 2/AC3/EAC3"
-    },
-    {
-     "label": "HDMI Video Format",
-     "value": "480i, 480p, 720p, 1080i, 1080p, 2160P"
-    },
-    {
-     "label": "USB Connection/USB",
-     "value": "Photo jpg/jpeg/bmp/png"
-    },
-    {
-     "label": "Movie",
-     "value": "avi/mpg/ts/mov/mkv/dat/mp4/vob/3gp/ogg/ts/tp/trp/webm"
-    },
-    {
-     "label": "Music",
-     "value": "mp3/aac/m4a/flac"
-    },
-    {
-     "label": "Subtitle",
-     "value": "srt/sub/smi"
-    },
-    {
-     "label": "Color Temperature",
-     "value": "Normal、Warm、Cool"
-    },
-    {
-     "label": "Backlight Adjustable",
-     "value": "No"
-    },
-    {
-     "label": "De-interlace",
-     "value": "3D"
-    },
-    {
-     "label": "Comb Filter",
-     "value": "3D"
-    },
-    {
-     "label": "Speaker Power",
-     "value": "10Wx2"
-    },
-    {
-     "label": "Stereo",
-     "value": "Yes"
-    },
-    {
-     "label": "Input/Output terminal",
-     "value": "RJ45*1，OPTICAL*1，(RCA)AV IN*1，RF IN*2,HDMI*3, USB*2,EARPHONE OUT*1"
-    },
-    {
-     "label": "Working Power Consumption",
-     "value": "43KV: ≤ 85W 50KV: ≤ 110W 55KV: ≤ 150W 65KV: ≤ 200W"
-    },
-    {
-     "label": "Stand by Power consumption",
-     "value": "≤ 0.5W"
-    },
-    {
-     "label": "AC Power Supply",
-     "value": "AC100-240V,50/60Hz"
     }
    ],
    "dimensions": [],
@@ -2873,130 +2156,6 @@
     {
      "label": "Model",
      "value": "VPSF18T"
-    },
-    {
-     "label": "Lts",
-     "value": "20"
-    },
-    {
-     "label": "Cuft",
-     "value": "0.7"
-    },
-    {
-     "label": "Magnetron",
-     "value": "YES"
-    },
-    {
-     "label": "Inverter",
-     "value": "No"
-    },
-    {
-     "label": "Output Power W",
-     "value": "700"
-    },
-    {
-     "label": "Powder Level",
-     "value": "10"
-    },
-    {
-     "label": "Function",
-     "value": "Solo microwave oven"
-    },
-    {
-     "label": "Type of control",
-     "value": "Gigital"
-    },
-    {
-     "label": "Grill",
-     "value": "No"
-    },
-    {
-     "label": "Convection",
-     "value": "No"
-    },
-    {
-     "label": "Digital Clock",
-     "value": "Yes"
-    },
-    {
-     "label": "Timer",
-     "value": "Yes"
-    },
-    {
-     "label": "Defrost",
-     "value": "Yes"
-    },
-    {
-     "label": "Glass Turntable (mm)",
-     "value": "245"
-    },
-    {
-     "label": "End Cooking Signal",
-     "value": "Yes"
-    },
-    {
-     "label": "Child Saftey Lock",
-     "value": "Yes"
-    },
-    {
-     "label": "Cooking programs",
-     "value": "6: chips, popcorn, pizza, beverages, frozen food, reheating"
-    },
-    {
-     "label": "Control panel material",
-     "value": "thin film switch"
-    },
-    {
-     "label": "Exterior Color",
-     "value": "Black"
-    },
-    {
-     "label": "Interior Color",
-     "value": "White"
-    },
-    {
-     "label": "Mirror",
-     "value": "choose, add USD if need"
-    },
-    {
-     "label": "Handle type",
-     "value": "N/A"
-    },
-    {
-     "label": "S.S Handle",
-     "value": "N/A"
-    },
-    {
-     "label": "S.S Front",
-     "value": "Yes"
-    },
-    {
-     "label": "Knobs",
-     "value": "No"
-    },
-    {
-     "label": "Door",
-     "value": "Push Door"
-    },
-    {
-     "label": "Net Weight kg",
-     "value": "8.8"
-    },
-    {
-     "label": "Gross Weight kg",
-     "value": "9.8"
-    },
-    {
-     "label": "Units 40HC",
-     "value": "1640"
-    },
-    {
-     "label": "Loading Port",
-     "value": "Zhongshan"
-    },
-    {
-     "label": "VOLTAGE AVAILABLE",
-     "value": "220-240V/50HZ"
     },
     {
      "label": "18-inch blade diameter",
@@ -3104,130 +2263,6 @@
     {
      "label": "Model",
      "value": "VPSF16T"
-    },
-    {
-     "label": "Lts",
-     "value": "20"
-    },
-    {
-     "label": "Cuft",
-     "value": "0.7"
-    },
-    {
-     "label": "Magnetron",
-     "value": "YES"
-    },
-    {
-     "label": "Inverter",
-     "value": "No"
-    },
-    {
-     "label": "Output Power W",
-     "value": "700"
-    },
-    {
-     "label": "Powder Level",
-     "value": "10"
-    },
-    {
-     "label": "Function",
-     "value": "Solo microwave oven"
-    },
-    {
-     "label": "Type of control",
-     "value": "Gigital"
-    },
-    {
-     "label": "Grill",
-     "value": "No"
-    },
-    {
-     "label": "Convection",
-     "value": "No"
-    },
-    {
-     "label": "Digital Clock",
-     "value": "Yes"
-    },
-    {
-     "label": "Timer",
-     "value": "Yes"
-    },
-    {
-     "label": "Defrost",
-     "value": "Yes"
-    },
-    {
-     "label": "Glass Turntable (mm)",
-     "value": "245"
-    },
-    {
-     "label": "End Cooking Signal",
-     "value": "Yes"
-    },
-    {
-     "label": "Child Saftey Lock",
-     "value": "Yes"
-    },
-    {
-     "label": "Cooking programs",
-     "value": "6: chips, popcorn, pizza, beverages, frozen food, reheating"
-    },
-    {
-     "label": "Control panel material",
-     "value": "thin film switch"
-    },
-    {
-     "label": "Exterior Color",
-     "value": "Black"
-    },
-    {
-     "label": "Interior Color",
-     "value": "White"
-    },
-    {
-     "label": "Mirror",
-     "value": "choose, add USD if need"
-    },
-    {
-     "label": "Handle type",
-     "value": "N/A"
-    },
-    {
-     "label": "S.S Handle",
-     "value": "N/A"
-    },
-    {
-     "label": "S.S Front",
-     "value": "Yes"
-    },
-    {
-     "label": "Knobs",
-     "value": "No"
-    },
-    {
-     "label": "Door",
-     "value": "Push Door"
-    },
-    {
-     "label": "Net Weight kg",
-     "value": "8.8"
-    },
-    {
-     "label": "Gross Weight kg",
-     "value": "9.8"
-    },
-    {
-     "label": "Units 40HC",
-     "value": "1640"
-    },
-    {
-     "label": "Loading Port",
-     "value": "Zhongshan"
-    },
-    {
-     "label": "VOLTAGE AVAILABLE",
-     "value": "220-240V/50HZ"
     },
     {
      "label": "16-inch blade diameter",
@@ -3343,42 +2378,9 @@
     {
      "label": "Model",
      "value": "VPWM8FLD-G"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Low on stock",
    "tags": [
@@ -3467,42 +2469,9 @@
     {
      "label": "Model",
      "value": "VPWM10FLD-G"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Low on stock",
    "tags": [
@@ -3591,42 +2560,9 @@
     {
      "label": "Model",
      "value": "VPWM10FL-B"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Low on stock",
    "tags": [
@@ -3714,42 +2650,9 @@
     {
      "label": "Model",
      "value": "VPWM8FL-G"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "In stock",
    "tags": []
@@ -3834,110 +2737,6 @@
     {
      "label": "Model",
      "value": "VPTB8A"
-    },
-    {
-     "label": "Specification",
-     "value": "Detail"
-    },
-    {
-     "label": "Device Name",
-     "value": "Vision Plus Tab 8A"
-    },
-    {
-     "label": "Model Number",
-     "value": "VPTB8A"
-    },
-    {
-     "label": "CPU",
-     "value": "MT8768X OCTA CORE 2.0GHZ, 4X Arm Cortex-A53, 2.0 GHz, 4X Arm Cortex-A53, 1.5 GHz"
-    },
-    {
-     "label": "Display",
-     "value": "8″ 1280×800 IPS display, point Capacitive touch, G+G 2.5D"
-    },
-    {
-     "label": "RAM",
-     "value": "4GB DDR3"
-    },
-    {
-     "label": "Storage",
-     "value": "128GB"
-    },
-    {
-     "label": "Micro SD card",
-     "value": "Support up to 1TB"
-    },
-    {
-     "label": "Camera",
-     "value": "Front 2.0MP+ Rear 5.0 MP+Flashlight"
-    },
-    {
-     "label": "Battery",
-     "value": "5200mAh/3.85V"
-    },
-    {
-     "label": "Wi-Fi",
-     "value": "802.11 a/b/g/n/ac (2.4G+5G)"
-    },
-    {
-     "label": "Network",
-     "value": "WiFi and 4G LTE"
-    },
-    {
-     "label": "2G 3G 4G bands",
-     "value": "2G: full bands, 3G: B1. B2.B5, FDD: B1, B3, B7, B8, B20"
-    },
-    {
-     "label": "Bluetooth",
-     "value": "BT5.0"
-    },
-    {
-     "label": "Speaker",
-     "value": "Two Box Speakers 10 8W x2pcs"
-    },
-    {
-     "label": "FM Radio",
-     "value": "YES"
-    },
-    {
-     "label": "GPS",
-     "value": "Support GPS/Glonass/GalileoA-GNSS"
-    },
-    {
-     "label": "G-sensor",
-     "value": "4-dimensional G-sensor"
-    },
-    {
-     "label": "Laanguage",
-     "value": "Multi-languages"
-    },
-    {
-     "label": "Operating System",
-     "value": "Android 1 4"
-    },
-    {
-     "label": "Ports",
-     "value": "1x 3.5mm earphone jack, x Type-C Charging slot, 1x Single SIM card slot +1x Micro SD card slot"
-    },
-    {
-     "label": "What’s in the Box",
-     "value": "1x UK Charger, 1x User Manual, 1x Type-C Cable, 1x Screen Protector, 1X SIM Eject tool"
-    },
-    {
-     "label": "Audio",
-     "value": "MP3, WMA, MP2, OGG, AAC, M4A, MA4, FLAC, 3GP, WAV"
-    },
-    {
-     "label": "Video",
-     "value": "AVI (H.264, DIVX, XVID, rm, rmvb, MKV), MOV, MP4 (H.264, MPEG, DIVX, XVID), MPEG, MPG, FLV. 1080P MAX"
-    },
-    {
-     "label": "Image",
-     "value": "JPG, BMP, PNG, GIF. Most image formats are supported. 4096 px by 4096 px max resolution"
-    },
-    {
-     "label": "Gaming features",
-     "value": "Built-in 3D Accelerator, optimised for 3D games"
     },
     {
      "label": "Powerful Performance",
@@ -4052,170 +2851,6 @@
      "value": "VPPJ250A"
     },
     {
-     "label": "Projector Technology",
-     "value": "Texas Instruments Ti DLP technology"
-    },
-    {
-     "label": "Display Chip",
-     "value": "Ti 0.23 inch DMD (with off-axis 100% optical machine)"
-    },
-    {
-     "label": "Light Source Type",
-     "value": "Osram RGB-LED light"
-    },
-    {
-     "label": "Projection Brightness",
-     "value": "250ANSI (International standard)"
-    },
-    {
-     "label": "Physical Resolution",
-     "value": "1920x1080XPR"
-    },
-    {
-     "label": "Image Quality Uniformity",
-     "value": ">90%"
-    },
-    {
-     "label": "Contrast",
-     "value": "FOFO 1000:1"
-    },
-    {
-     "label": "3D Technology",
-     "value": "Support 3D function DLP-LINK shutter 3D glasses"
-    },
-    {
-     "label": "Throw Ratio",
-     "value": "1.2:1"
-    },
-    {
-     "label": "Projection Frame",
-     "value": "38″ @ 1 meter"
-    },
-    {
-     "label": "Projection Size Calculation Method",
-     "value": "Projection ratio (1.2) * projection size (100 inches) * 16:9 screen length (0.0254*0.8716)"
-    },
-    {
-     "label": "Screen Width Ratio",
-     "value": "16:09"
-    },
-    {
-     "label": "Keystone Correction",
-     "value": "Automatic trapezoidal correction ¬±30¬∞,  support manual side casting function"
-    },
-    {
-     "label": "Projection Method",
-     "value": "Support front projection,  rear projection,  and hanging projection"
-    },
-    {
-     "label": "Focusing Method",
-     "value": "TOF laser focus"
-    },
-    {
-     "label": "Built-in Speaker",
-     "value": "5W*2 (Super bass surround sound)"
-    },
-    {
-     "label": "Fuselage Material",
-     "value": "Metal ABS"
-    },
-    {
-     "label": "Touch the Fuselage",
-     "value": "Support for 9-point touch navigation control"
-    },
-    {
-     "label": "CPU",
-     "value": "MTK Decode 4K H265/AVS2 4K*2K/30HZ"
-    },
-    {
-     "label": "Clock Speed",
-     "value": "64-bit CPU: Contex A53 4-core GPU: Mali-G31"
-    },
-    {
-     "label": "Cache",
-     "value": "2GB DDR3"
-    },
-    {
-     "label": "ROM",
-     "value": "32GB eMMC"
-    },
-    {
-     "label": "Operating System",
-     "value": "AOSP Android 9.0"
-    },
-    {
-     "label": "Bluetooth",
-     "value": "BT5.0 (can be connected to an external Bluetooth mouse"
-    },
-    {
-     "label": "WiFi",
-     "value": "2.4G+5G dual-band"
-    },
-    {
-     "label": "Remote Control",
-     "value": "Standard Bluetooth remote control,  support for external USB 2.4G wireless remote control,  Bluetooth remote control mouse"
-    },
-    {
-     "label": "Input Support",
-     "value": "U disk,  mobile hard disk,  mouse, keyboard access,  computer, set-top box"
-    },
-    {
-     "label": "Wireless Same Screen",
-     "value": "Support WiFi LAN on the same screen + outdoor no network hotspot on the same screen"
-    },
-    {
-     "label": "Extended Memory",
-     "value": "Support U disk and SSD solid state drive"
-    },
-    {
-     "label": "USB Input",
-     "value": "USB HOST 2.0* 1"
-    },
-    {
-     "label": "HDMI Input",
-     "value": "Support HDMI 2.0 input"
-    },
-    {
-     "label": "Total Power Consumption",
-     "value": "25W"
-    },
-    {
-     "label": "Built-in Battery",
-     "value": "Built-in 15000mAh lithium battery 55.5Wh"
-    },
-    {
-     "label": "Projector Size",
-     "value": "9.5×9.5x16cm"
-    },
-    {
-     "label": "Net Weight",
-     "value": "0.88kg"
-    },
-    {
-     "label": "Packing Weight",
-     "value": "1.72kg"
-    },
-    {
-     "label": "Carton Weight (8 sets/box)",
-     "value": "15kg"
-    },
-    {
-     "label": "Power Input",
-     "value": "Power Adapter 12V/3A TYPE-C in"
-    },
-    {
-     "label": "Battery Life",
-     "value": "120 minutes in highlight mode,  140 minutes in standard mode,  180 minutes in power saving mode"
-    },
-    {
-     "label": "Charging Time",
-     "value": "Fully charged in about 3 hours (can be used while charging)"
-    },
-    {
-     "label": "Items Included",
-     "value": "Projector,  Remote control, Power adapter, Portable storage bag, Manual"
-    },
-    {
      "label": "True 1080P Resolution",
      "value": "– Sharp, detailed images with Texas Instruments DLP technology"
     },
@@ -4244,20 +2879,7 @@
      "value": "– Supports DLP-LINK 3D with compatible glasses"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Net Weight",
-     "value": "0.88kg"
-    },
-    {
-     "label": "Packing Weight",
-     "value": "1.72kg"
-    },
-    {
-     "label": "Carton Weight (8 sets/box)",
-     "value": "15kg"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "In stock",
    "tags": []
@@ -4321,42 +2943,9 @@
     {
      "label": "Model",
      "value": "VPFR410NSS-B"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Low on stock",
    "tags": [
@@ -4421,130 +3010,6 @@
     {
      "label": "Model",
      "value": "VPMW20SD-B"
-    },
-    {
-     "label": "Lts",
-     "value": "20"
-    },
-    {
-     "label": "Cuft",
-     "value": "0.7"
-    },
-    {
-     "label": "Magnetron",
-     "value": "YES"
-    },
-    {
-     "label": "Inverter",
-     "value": "No"
-    },
-    {
-     "label": "Output Power W",
-     "value": "700"
-    },
-    {
-     "label": "Powder Level",
-     "value": "10"
-    },
-    {
-     "label": "Function",
-     "value": "Solo microwave oven"
-    },
-    {
-     "label": "Type of control",
-     "value": "Gigital"
-    },
-    {
-     "label": "Grill",
-     "value": "No"
-    },
-    {
-     "label": "Convection",
-     "value": "No"
-    },
-    {
-     "label": "Digital Clock",
-     "value": "Yes"
-    },
-    {
-     "label": "Timer",
-     "value": "Yes"
-    },
-    {
-     "label": "Defrost",
-     "value": "Yes"
-    },
-    {
-     "label": "Glass Turntable (mm)",
-     "value": "245"
-    },
-    {
-     "label": "End Cooking Signal",
-     "value": "Yes"
-    },
-    {
-     "label": "Child Saftey Lock",
-     "value": "Yes"
-    },
-    {
-     "label": "Cooking programs",
-     "value": "6: chips, popcorn, pizza, beverages, frozen food, reheating"
-    },
-    {
-     "label": "Control panel material",
-     "value": "thin film switch"
-    },
-    {
-     "label": "Exterior Color",
-     "value": "Black"
-    },
-    {
-     "label": "Interior Color",
-     "value": "White"
-    },
-    {
-     "label": "Mirror",
-     "value": "choose, add USD if need"
-    },
-    {
-     "label": "Handle type",
-     "value": "N/A"
-    },
-    {
-     "label": "S.S Handle",
-     "value": "N/A"
-    },
-    {
-     "label": "S.S Front",
-     "value": "Yes"
-    },
-    {
-     "label": "Knobs",
-     "value": "No"
-    },
-    {
-     "label": "Door",
-     "value": "Push Door"
-    },
-    {
-     "label": "Net Weight kg",
-     "value": "8.8"
-    },
-    {
-     "label": "Gross Weight kg",
-     "value": "9.8"
-    },
-    {
-     "label": "Units 40HC",
-     "value": "1640"
-    },
-    {
-     "label": "Loading Port",
-     "value": "Zhongshan"
-    },
-    {
-     "label": "VOLTAGE AVAILABLE",
-     "value": "220-240V/50HZ"
     }
    ],
    "dimensions": [],
@@ -4606,130 +3071,6 @@
     {
      "label": "Model",
      "value": "VPMW25GD-S"
-    },
-    {
-     "label": "Lts",
-     "value": "25"
-    },
-    {
-     "label": "Cuft",
-     "value": "0.8"
-    },
-    {
-     "label": "Magnetron",
-     "value": "YES"
-    },
-    {
-     "label": "Inverter",
-     "value": "No"
-    },
-    {
-     "label": "Output Power W",
-     "value": "900"
-    },
-    {
-     "label": "Powder Level",
-     "value": "10"
-    },
-    {
-     "label": "Function",
-     "value": "microwave and grill oven"
-    },
-    {
-     "label": "Type of control",
-     "value": "Gigital"
-    },
-    {
-     "label": "Grill",
-     "value": "Yes"
-    },
-    {
-     "label": "Convection",
-     "value": "No"
-    },
-    {
-     "label": "Digital Clock",
-     "value": "Yes"
-    },
-    {
-     "label": "Timer",
-     "value": "Yes"
-    },
-    {
-     "label": "Defrost",
-     "value": "Yes"
-    },
-    {
-     "label": "Glass Turntable (mm)",
-     "value": "270"
-    },
-    {
-     "label": "End Cooking Signal",
-     "value": "Yes"
-    },
-    {
-     "label": "Child Saftey Lock",
-     "value": "Yes"
-    },
-    {
-     "label": "Cooking programs",
-     "value": "6: chips, popcorn, pizza, beverages, frozen food, reheating"
-    },
-    {
-     "label": "Control panel material",
-     "value": "thin film switch"
-    },
-    {
-     "label": "Exterior Color",
-     "value": "Silver"
-    },
-    {
-     "label": "Interior Color",
-     "value": "White"
-    },
-    {
-     "label": "Mirror",
-     "value": "choose, add USD if need"
-    },
-    {
-     "label": "Handle type",
-     "value": "N/A"
-    },
-    {
-     "label": "S.S Handle",
-     "value": "N/A"
-    },
-    {
-     "label": "S.S Front",
-     "value": "Yes"
-    },
-    {
-     "label": "Knobs",
-     "value": "No"
-    },
-    {
-     "label": "Door",
-     "value": "Push Door"
-    },
-    {
-     "label": "Net Weight kg",
-     "value": "13.5"
-    },
-    {
-     "label": "Gross Weight kg",
-     "value": "14.5"
-    },
-    {
-     "label": "Units 40HC",
-     "value": "900"
-    },
-    {
-     "label": "Loading Port",
-     "value": "Zhongshan"
-    },
-    {
-     "label": "VOLTAGE",
-     "value": "220-230V/60HZ"
     }
    ],
    "dimensions": [],
@@ -4860,15 +3201,19 @@
     },
     {
      "label": "Output Power",
-     "value": "360 (Max Power)"
+     "value": "360W (Max Power)"
     },
     {
-     "label": "Frequency Response",
-     "value": "20HZ —- 20KHZ"
+     "label": "Height",
+     "value": "95CM"
+    },
+    {
+     "label": "Warranty",
+     "value": "2 Years"
     },
     {
      "label": "Body",
-     "value": "Hand-made wooden cabinet for powerful bass"
+     "value": "Hand-made wooden cabinet for powerful bass and elegant design."
     },
     {
      "label": "Speaker (SUB)",
@@ -4887,20 +3232,8 @@
      "value": "BT/USB/ AUX/ LED DISPLAY/ HDMI/ REMOTE"
     },
     {
-     "label": "Colour",
-     "value": "Black"
-    },
-    {
      "label": "FM Radio",
      "value": "Yes"
-    },
-    {
-     "label": "Height",
-     "value": "95CM"
-    },
-    {
-     "label": "Warranty",
-     "value": "2 Years"
     }
    ],
    "dimensions": [
@@ -5010,12 +3343,16 @@
      "value": "240W (Max Power)"
     },
     {
-     "label": "Frequency Response",
-     "value": "20HZ —- 20KHZ"
+     "label": "Warranty",
+     "value": "2 Years"
     },
     {
      "label": "Body",
-     "value": "Hand-made wooden cabinet for powerful bass"
+     "value": "Hand-made wooden cabinet for powerful bass and elegant design."
+    },
+    {
+     "label": "Height",
+     "value": "62CM"
     },
     {
      "label": "Speaker (SUB)",
@@ -5034,20 +3371,8 @@
      "value": "BT/USB/ AUX/ LED DISPLAY/ HDMI/ REMOTE"
     },
     {
-     "label": "Colour",
-     "value": "Black"
-    },
-    {
      "label": "FM Radio",
      "value": "Yes"
-    },
-    {
-     "label": "Warranty",
-     "value": "2 Years"
-    },
-    {
-     "label": "Height",
-     "value": "62CM"
     }
    ],
    "dimensions": [
@@ -5121,38 +3446,6 @@
      "value": "VP2111SB"
     },
     {
-     "label": "Output Power",
-     "value": "240 (Max Power)"
-    },
-    {
-     "label": "Frequency Response (SUB)",
-     "value": "35HZ~160HZ"
-    },
-    {
-     "label": "Frequency Response (BAR)",
-     "value": "180HZ~20kHZ"
-    },
-    {
-     "label": "Speaker (SUB)",
-     "value": "5.25” x 1"
-    },
-    {
-     "label": "Speaker (BAR)",
-     "value": "2.25” x 2"
-    },
-    {
-     "label": "Features",
-     "value": "BT/USB/ AUX/ LED DISPLAY/ HDMI/ REMOTE"
-    },
-    {
-     "label": "Colour",
-     "value": "Black"
-    },
-    {
-     "label": "FM Radio",
-     "value": "None"
-    },
-    {
      "label": "Power Output",
      "value": "240W Max Power"
     },
@@ -5167,6 +3460,10 @@
     {
      "label": "Source input",
      "value": "BT/ USB/ OPTICAL/ HDMI/ AUX"
+    },
+    {
+     "label": "FM Radio",
+     "value": "None"
     },
     {
      "label": "Bluetooth",
@@ -5243,38 +3540,6 @@
      "value": "VP2113SB"
     },
     {
-     "label": "Output Power",
-     "value": "360W (Max Power)"
-    },
-    {
-     "label": "Frequency Response (SUB)",
-     "value": "35HZ~160HZ"
-    },
-    {
-     "label": "Frequency Response (BAR)",
-     "value": "180HZ~20kHZ"
-    },
-    {
-     "label": "Speaker (SUB)",
-     "value": "6.5” x 1"
-    },
-    {
-     "label": "Speaker (BAR)",
-     "value": "2.25” x 4"
-    },
-    {
-     "label": "Features",
-     "value": "BT/USB/ AUX/ LED DISPLAY/ HDMI/ REMOTE"
-    },
-    {
-     "label": "Colour",
-     "value": "Black"
-    },
-    {
-     "label": "FM Radio",
-     "value": "None"
-    },
-    {
      "label": "Power output",
      "value": "360W Max Power"
     },
@@ -5285,6 +3550,10 @@
     {
      "label": "Source input",
      "value": "HDMI(ARC), Optical, USB"
+    },
+    {
+     "label": "FM Radio",
+     "value": "None"
     },
     {
      "label": "Bluetooth",
@@ -5378,48 +3647,12 @@
      "value": "VP2121SB"
     },
     {
-     "label": "Output Power",
-     "value": "450W (Max Power)"
+     "label": "Power output",
+     "value": "450W Max Power"
     },
     {
      "label": "Premium Feature",
      "value": "Dolby Audio"
-    },
-    {
-     "label": "Speaker (SUB)",
-     "value": "6.5” x 1"
-    },
-    {
-     "label": "Speaker (BAR)",
-     "value": "2.25” x 4"
-    },
-    {
-     "label": "Inputs",
-     "value": "BT/ AUX / HDMI (ARC) / OPT / USB"
-    },
-    {
-     "label": "Frequency Response",
-     "value": "45Hz-20KHz"
-    },
-    {
-     "label": "Impedance",
-     "value": "4Ω*4+3Ω"
-    },
-    {
-     "label": "Power Input",
-     "value": "110V-240V~50Hz/60Hz"
-    },
-    {
-     "label": "Colour",
-     "value": "Black"
-    },
-    {
-     "label": "FM Radio",
-     "value": "None"
-    },
-    {
-     "label": "Power output",
-     "value": "450W Max Power"
     },
     {
      "label": "Sub woofer Speaker",
@@ -5430,8 +3663,16 @@
      "value": "2.25″ X 4"
     },
     {
+     "label": "Power Input",
+     "value": "110V-240V~50Hz/60Hz"
+    },
+    {
      "label": "Source Input",
      "value": "BT / AUX / HDMI(ARC) / OPT / USB"
+    },
+    {
+     "label": "FM Radio",
+     "value": "None"
     },
     {
      "label": "Bluetooth",
@@ -5604,38 +3845,6 @@
     {
      "label": "Model",
      "value": "VP2112SB-1"
-    },
-    {
-     "label": "Power Output",
-     "value": "Power output: 60W + 20W*2 RMS"
-    },
-    {
-     "label": "Subwoofer",
-     "value": "Wired"
-    },
-    {
-     "label": "Connections",
-     "value": "Inputs HDMI(ARC), Optical, USB"
-    },
-    {
-     "label": "Bluetooth",
-     "value": "Yes (V 5.0)"
-    },
-    {
-     "label": "FM",
-     "value": "Yes"
-    },
-    {
-     "label": "Display",
-     "value": "LED"
-    },
-    {
-     "label": "Power Rating",
-     "value": "100-240V"
-    },
-    {
-     "label": "Material",
-     "value": "Woofer. Cabinet Material: Wooden + Plastic"
     }
    ],
    "dimensions": [],
@@ -5863,50 +4072,9 @@
     {
      "label": "Model",
      "value": "VPSC3150G"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "15 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "14 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Cooling Power",
-     "value": "90W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
-    },
-    {
-     "label": "Cold Water Temperature",
-     "value": "5°C – 10°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "15 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "14 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": false,
    "stock_status": "Out of stock",
    "tags": []
@@ -5979,42 +4147,9 @@
     {
      "label": "Model",
      "value": "VPWM12TT"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "In stock",
    "tags": []
@@ -6087,42 +4222,9 @@
     {
      "label": "Model",
      "value": "VPWM10TT"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "In stock",
    "tags": []
@@ -6190,42 +4292,9 @@
     {
      "label": "Model",
      "value": "VPFD220DD-I"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Low on stock",
    "tags": [
@@ -6310,42 +4379,9 @@
     {
      "label": "Model",
      "value": "VPCF300F"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Only 16 left in stock",
    "tags": []
@@ -6418,42 +4454,9 @@
     {
      "label": "Model",
      "value": "VPCF200F"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Only 12 left in stock",
    "tags": []
@@ -6522,42 +4525,9 @@
     {
      "label": "Model",
      "value": "VPCF150F"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Low on stock",
    "tags": []
@@ -6614,42 +4584,9 @@
     {
      "label": "Model",
      "value": "VPWD2HN"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "7 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "In stock",
    "tags": []
@@ -6713,50 +4650,9 @@
     {
      "label": "Model",
      "value": "VPWD3HC"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "9 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "8 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Cooling Power",
-     "value": "75W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
-    },
-    {
-     "label": "Cold Water Temperature",
-     "value": "10°C – 15°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "9 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "8 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "In stock",
    "tags": []
@@ -6817,50 +4713,9 @@
     {
      "label": "Model",
      "value": "VPWD3CC"
-    },
-    {
-     "label": "Gross Weight",
-     "value": "15 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "14 KGs"
-    },
-    {
-     "label": "Voltage",
-     "value": "220 – 240 V"
-    },
-    {
-     "label": "Rated Frequency",
-     "value": "50/60 Hz"
-    },
-    {
-     "label": "Heating Power",
-     "value": "550W"
-    },
-    {
-     "label": "Cooling Power",
-     "value": "90W"
-    },
-    {
-     "label": "Hot Water Temperature",
-     "value": "85°C – 95°C"
-    },
-    {
-     "label": "Cold Water Temperature",
-     "value": "5°C – 10°C"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Gross Weight",
-     "value": "15 KGs"
-    },
-    {
-     "label": "Net Weight",
-     "value": "14 KGs"
-    }
-   ],
+   "dimensions": [],
    "in_stock": false,
    "stock_status": "Out of stock",
    "tags": []
@@ -8542,118 +6397,6 @@
     {
      "label": "Model",
      "value": "VP8832DF-CH 1"
-    },
-    {
-     "label": "Display type",
-     "value": "32″"
-    },
-    {
-     "label": "Aspect ratio",
-     "value": "16:9"
-    },
-    {
-     "label": "Resolution",
-     "value": "1366*768"
-    },
-    {
-     "label": "Contrast",
-     "value": "3000:1"
-    },
-    {
-     "label": "Viewing angle",
-     "value": "178°/178°"
-    },
-    {
-     "label": "Maximum colors",
-     "value": "262K"
-    },
-    {
-     "label": "Response time",
-     "value": "5 ms"
-    },
-    {
-     "label": "Audio system",
-     "value": "B/G,D/K,I"
-    },
-    {
-     "label": "Stereo sound",
-     "value": "NICAM"
-    },
-    {
-     "label": "Maximum Audio Output",
-     "value": "2×10W"
-    },
-    {
-     "label": "Equalizers",
-     "value": "YES(4 Modes)"
-    },
-    {
-     "label": "Effects",
-     "value": "YES"
-    },
-    {
-     "label": "Video system",
-     "value": "PAL SECAM"
-    },
-    {
-     "label": "RF IN",
-     "value": "2"
-    },
-    {
-     "label": "PC AUDIO IN",
-     "value": "1"
-    },
-    {
-     "label": "USB",
-     "value": "1"
-    },
-    {
-     "label": "HDMI",
-     "value": "3"
-    },
-    {
-     "label": "MINI AV",
-     "value": "1"
-    },
-    {
-     "label": "OPTICAL OUT",
-     "value": "1"
-    },
-    {
-     "label": "EARPHONE OUT",
-     "value": "1"
-    },
-    {
-     "label": "Power consumption(Operation)",
-     "value": "÷4±W"
-    },
-    {
-     "label": "Power consumption(Standby)",
-     "value": "÷0.5W"
-    },
-    {
-     "label": "Power Requirement",
-     "value": "100-240 50/60Hz"
-    },
-    {
-     "label": "Remote controller(English)",
-     "value": "YES"
-    },
-    {
-     "label": "Wall-mount Bracket",
-     "value": "YES"
-    },
-    {
-     "label": "Remote batteries",
-     "value": "YES"
-    },
-    {
-     "label": "User manual",
-     "value": "YES"
-    },
-    {
-     "label": "Stand",
-     "value": "YES"
     }
    ],
    "dimensions": [],
@@ -8767,38 +6510,6 @@
     {
      "label": "Model",
      "value": "VP2112SB"
-    },
-    {
-     "label": "Power Output",
-     "value": "Power output: 60W + 20W*2 RMS"
-    },
-    {
-     "label": "Subwoofer",
-     "value": "Wired"
-    },
-    {
-     "label": "Connections",
-     "value": "Inputs HDMI(ARC), Optical, USB"
-    },
-    {
-     "label": "Bluetooth",
-     "value": "Yes (V 5.0)"
-    },
-    {
-     "label": "FM",
-     "value": "Yes"
-    },
-    {
-     "label": "Display",
-     "value": "LED"
-    },
-    {
-     "label": "Power Rating",
-     "value": "100-240V"
-    },
-    {
-     "label": "Material",
-     "value": "Woofer. Cabinet Material: Wooden + Plastic"
     }
    ],
    "dimensions": [],
@@ -9072,178 +6783,6 @@
     {
      "label": "Model",
      "value": "VP8865KV"
-    },
-    {
-     "label": "Backlight Type",
-     "value": "DLED"
-    },
-    {
-     "label": "Aspect Ratio",
-     "value": "16:9"
-    },
-    {
-     "label": "Resolution/",
-     "value": "3840×2160"
-    },
-    {
-     "label": "Refresh Rate",
-     "value": "60Hz"
-    },
-    {
-     "label": "Luminance",
-     "value": "250 cd/m²±10%"
-    },
-    {
-     "label": "Contrast Ratio",
-     "value": "1200:1"
-    },
-    {
-     "label": "Display Colors",
-     "value": "1.07G (8bits + FRC )"
-    },
-    {
-     "label": "Response Time",
-     "value": "8ms"
-    },
-    {
-     "label": "View Angle",
-     "value": "178H/178V"
-    },
-    {
-     "label": "OSD Language/OSD",
-     "value": "English, French, German, Italian, Spanish, Portuguese"
-    },
-    {
-     "label": "Sleep Timers",
-     "value": "Yes"
-    },
-    {
-     "label": "Auto Shut off",
-     "value": "Yes"
-    },
-    {
-     "label": "Hotel Mode",
-     "value": "Yes"
-    },
-    {
-     "label": "Max Storage Channels",
-     "value": "ATV:99CH，DVB-T2:700CH，DVB-S2:3000CH"
-    },
-    {
-     "label": "HDMI Version/HDMI",
-     "value": "2.0 HDCP Version:2.2"
-    },
-    {
-     "label": "USB Chanel Function/USB",
-     "value": "SW Upgrade、Multimedia"
-    },
-    {
-     "label": "Other",
-     "value": "EPG，Subtitle，LCN"
-    },
-    {
-     "label": "CPU",
-     "value": "4 x CA53             1.5GHz"
-    },
-    {
-     "label": "GPU",
-     "value": "MaliG52MC1         470MHz"
-    },
-    {
-     "label": "RAM",
-     "value": "1.5GB"
-    },
-    {
-     "label": "FLASH Memory",
-     "value": "4GB"
-    },
-    {
-     "label": "WIFI",
-     "value": "2.4G,Support 802.11b/g/n   Bluetooth"
-    },
-    {
-     "label": "Ethernet/",
-     "value": "10M/100M"
-    },
-    {
-     "label": "Android",
-     "value": "Vidaa OS U4.1"
-    },
-    {
-     "label": "App",
-     "value": "Netflix，youtube，prime video, Showmax"
-    },
-    {
-     "label": "TV Input",
-     "value": "ATV/DVB-C/DVB-T2/DVB-S2"
-    },
-    {
-     "label": "Video System",
-     "value": "ATV:PAL, SECAM DTV: MPEG-2, MPEG-4, H.265.Main@L5.1-1920*1080@60fps"
-    },
-    {
-     "label": "Sound System",
-     "value": "ATV:BG, DK, I, NICAM / A2 DTV:MPEG-1 layer 1/2,MPEG-2 layer 2/AC3/EAC3"
-    },
-    {
-     "label": "HDMI Video Format",
-     "value": "480i, 480p, 720p, 1080i, 1080p, 2160P"
-    },
-    {
-     "label": "USB Connection/USB",
-     "value": "Photo jpg/jpeg/bmp/png"
-    },
-    {
-     "label": "Movie",
-     "value": "avi/mpg/ts/mov/mkv/dat/mp4/vob/3gp/ogg/ts/tp/trp/webm"
-    },
-    {
-     "label": "Music",
-     "value": "mp3/aac/m4a/flac"
-    },
-    {
-     "label": "Subtitle",
-     "value": "srt/sub/smi"
-    },
-    {
-     "label": "Color Temperature",
-     "value": "Normal、Warm、Cool"
-    },
-    {
-     "label": "Backlight Adjustable",
-     "value": "No"
-    },
-    {
-     "label": "De-interlace",
-     "value": "3D"
-    },
-    {
-     "label": "Comb Filter",
-     "value": "3D"
-    },
-    {
-     "label": "Speaker Power",
-     "value": "10Wx2"
-    },
-    {
-     "label": "Stereo",
-     "value": "Yes"
-    },
-    {
-     "label": "Input/Output terminal",
-     "value": "RJ45*1，OPTICAL*1，(RCA)AV IN*1，RF IN*2,HDMI*3, USB*2,EARPHONE OUT*1"
-    },
-    {
-     "label": "Working Power Consumption",
-     "value": "43KV: ≤ 85W 50KV: ≤ 110W 55KV: ≤ 150W 65KV: ≤ 200W"
-    },
-    {
-     "label": "Stand by Power consumption",
-     "value": "≤ 0.5W"
-    },
-    {
-     "label": "AC Power Supply",
-     "value": "AC100-240V,50/60Hz"
     }
    ],
    "dimensions": [],
@@ -9334,178 +6873,6 @@
     {
      "label": "Model",
      "value": "VP8855KV"
-    },
-    {
-     "label": "Backlight Type",
-     "value": "DLED"
-    },
-    {
-     "label": "Aspect Ratio",
-     "value": "16:9"
-    },
-    {
-     "label": "Resolution/",
-     "value": "3840×2160"
-    },
-    {
-     "label": "Refresh Rate",
-     "value": "60Hz"
-    },
-    {
-     "label": "Luminance",
-     "value": "250 cd/m²±10%"
-    },
-    {
-     "label": "Contrast Ratio",
-     "value": "1200:1"
-    },
-    {
-     "label": "Display Colors",
-     "value": "1.07G (8bits + FRC )"
-    },
-    {
-     "label": "Response Time",
-     "value": "8ms"
-    },
-    {
-     "label": "View Angle",
-     "value": "178H/178V"
-    },
-    {
-     "label": "OSD Language/OSD",
-     "value": "English, French, German, Italian, Spanish, Portuguese"
-    },
-    {
-     "label": "Sleep Timers",
-     "value": "Yes"
-    },
-    {
-     "label": "Auto Shut off",
-     "value": "Yes"
-    },
-    {
-     "label": "Hotel Mode",
-     "value": "Yes"
-    },
-    {
-     "label": "Max Storage Channels",
-     "value": "ATV:99CH，DVB-T2:700CH，DVB-S2:3000CH"
-    },
-    {
-     "label": "HDMI Version/HDMI",
-     "value": "2.0 HDCP Version:2.2"
-    },
-    {
-     "label": "USB Chanel Function/USB",
-     "value": "SW Upgrade、Multimedia"
-    },
-    {
-     "label": "Other",
-     "value": "EPG，Subtitle，LCN"
-    },
-    {
-     "label": "CPU",
-     "value": "4 x CA53 1.5GHz"
-    },
-    {
-     "label": "GPU",
-     "value": "MaliG52MC1 470MHz"
-    },
-    {
-     "label": "RAM",
-     "value": "1.5GB"
-    },
-    {
-     "label": "FLASH Memory",
-     "value": "4GB"
-    },
-    {
-     "label": "WIFI",
-     "value": "2.4G,Support 802.11b/g/n Bluetooth"
-    },
-    {
-     "label": "Ethernet/",
-     "value": "10M/100M"
-    },
-    {
-     "label": "Operating System",
-     "value": "VIDAA"
-    },
-    {
-     "label": "App",
-     "value": "Netflix，YouTube，Prime video, Showmax"
-    },
-    {
-     "label": "TV Input",
-     "value": "ATV/DVB-C/DVB-T2/DVB-S2"
-    },
-    {
-     "label": "Video System",
-     "value": "ATV:PAL, SECAM DTV: MPEG-2, MPEG-4, H.265.Main@L5.1-1920 * 1080@60fps"
-    },
-    {
-     "label": "Sound System",
-     "value": "ATV:BG, DK, I, NICAM / A2 DTV:MPEG-1 layer 1/2,MPEG-2 layer 2/AC3/EAC3"
-    },
-    {
-     "label": "HDMI Video Format",
-     "value": "480i, 480p, 720p, 1080i, 1080p, 2160P"
-    },
-    {
-     "label": "USB Photo Format",
-     "value": "jpg/jpeg/bmp/png"
-    },
-    {
-     "label": "USB Movie Format",
-     "value": "avi/mpg/ts/mov/mkv/dat/mp4/vob/3gp/ogg/ts/tp/trp/webm"
-    },
-    {
-     "label": "USB Music Format",
-     "value": "mp3/aac/m4a/flac"
-    },
-    {
-     "label": "USB Subtitle Format",
-     "value": "srt/sub/smi"
-    },
-    {
-     "label": "Color Temperature",
-     "value": "Normal、Warm、Cool"
-    },
-    {
-     "label": "Backlight Adjustable",
-     "value": "No"
-    },
-    {
-     "label": "De-interlace",
-     "value": "3D"
-    },
-    {
-     "label": "Comb Filter",
-     "value": "3D"
-    },
-    {
-     "label": "Speaker Power",
-     "value": "10Wx2"
-    },
-    {
-     "label": "Stereo",
-     "value": "Yes"
-    },
-    {
-     "label": "Input/Output terminal",
-     "value": "RJ45*1，OPTICAL*1，(RCA)AV IN*1，RF IN*2,HDMI*3, USB*2,EARPHONE OUT*1"
-    },
-    {
-     "label": "Working Power Consumption",
-     "value": "43KV: ≤ 85W 50KV: ≤ 110W 55KV: ≤ 150W 65KV: ≤ 200W"
-    },
-    {
-     "label": "Stand by Power consumption",
-     "value": "≤ 0.5W"
-    },
-    {
-     "label": "AC Power Supply",
-     "value": "AC100-240V,50/60Hz"
     }
    ],
    "dimensions": [],
@@ -9625,178 +6992,6 @@
      "value": "VP8850KV"
     },
     {
-     "label": "Backlight Type",
-     "value": "DLED"
-    },
-    {
-     "label": "Aspect Ratio",
-     "value": "16:9"
-    },
-    {
-     "label": "Resolution/",
-     "value": "3840×2160"
-    },
-    {
-     "label": "Refresh Rate",
-     "value": "60Hz"
-    },
-    {
-     "label": "Luminance",
-     "value": "250 cd/m²±10%"
-    },
-    {
-     "label": "Contrast Ratio",
-     "value": "1200:1"
-    },
-    {
-     "label": "Display Colors",
-     "value": "1.07G (8bits + FRC )"
-    },
-    {
-     "label": "Response Time",
-     "value": "8ms"
-    },
-    {
-     "label": "View Angle",
-     "value": "178H/178V"
-    },
-    {
-     "label": "OSD Language/OSD",
-     "value": "English, French, German, Italian, Spanish, Portuguese"
-    },
-    {
-     "label": "Sleep Timers",
-     "value": "Yes"
-    },
-    {
-     "label": "Auto Shut off",
-     "value": "Yes"
-    },
-    {
-     "label": "Hotel Mode",
-     "value": "Yes"
-    },
-    {
-     "label": "Max Storage Channels",
-     "value": "ATV:99CH，DVB-T2:700CH，DVB-S2:3000CH"
-    },
-    {
-     "label": "HDMI Version/HDMI",
-     "value": "2.0 HDCP Version:2.2"
-    },
-    {
-     "label": "USB Chanel Function/USB",
-     "value": "SW Upgrade、Multimedia"
-    },
-    {
-     "label": "Other",
-     "value": "EPG，Subtitle，LCN"
-    },
-    {
-     "label": "CPU",
-     "value": "4 x CA53             1.5GHz"
-    },
-    {
-     "label": "GPU",
-     "value": "MaliG52MC1         470MHz"
-    },
-    {
-     "label": "RAM",
-     "value": "1.5GB"
-    },
-    {
-     "label": "FLASH Memory",
-     "value": "4GB"
-    },
-    {
-     "label": "WIFI",
-     "value": "2.4G,Support 802.11b/g/n   Bluetooth"
-    },
-    {
-     "label": "Ethernet/",
-     "value": "10M/100M"
-    },
-    {
-     "label": "Android",
-     "value": "Vidaa OS U4.1"
-    },
-    {
-     "label": "App",
-     "value": "Netflix，youtube，prime video, Showmax"
-    },
-    {
-     "label": "TV Input",
-     "value": "ATV/DVB-C/DVB-T2/DVB-S2"
-    },
-    {
-     "label": "Video System",
-     "value": "ATV:PAL, SECAM DTV: MPEG-2, MPEG-4, H.265.Main@L5.1-1920*1080@60fps"
-    },
-    {
-     "label": "Sound System",
-     "value": "ATV:BG, DK, I, NICAM / A2 DTV:MPEG-1 layer 1/2,MPEG-2 layer 2/AC3/EAC3"
-    },
-    {
-     "label": "HDMI Video Format",
-     "value": "480i, 480p, 720p, 1080i, 1080p, 2160P"
-    },
-    {
-     "label": "USB Connection/USB",
-     "value": "Photo jpg/jpeg/bmp/png"
-    },
-    {
-     "label": "Movie",
-     "value": "avi/mpg/ts/mov/mkv/dat/mp4/vob/3gp/ogg/ts/tp/trp/webm"
-    },
-    {
-     "label": "Music",
-     "value": "mp3/aac/m4a/flac"
-    },
-    {
-     "label": "Subtitle",
-     "value": "srt/sub/smi"
-    },
-    {
-     "label": "Color Temperature",
-     "value": "Normal、Warm、Cool"
-    },
-    {
-     "label": "Backlight Adjustable",
-     "value": "No"
-    },
-    {
-     "label": "De-interlace",
-     "value": "3D"
-    },
-    {
-     "label": "Comb Filter",
-     "value": "3D"
-    },
-    {
-     "label": "Speaker Power",
-     "value": "10Wx2"
-    },
-    {
-     "label": "Stereo",
-     "value": "Yes"
-    },
-    {
-     "label": "Input/Output terminal",
-     "value": "RJ45*1，OPTICAL*1，(RCA)AV IN*1，RF IN*2,HDMI*3, USB*2,EARPHONE OUT*1"
-    },
-    {
-     "label": "Working Power Consumption",
-     "value": "43KV: ≤ 85W 50KV: ≤ 110W 55KV: ≤ 150W 65KV: ≤ 200W"
-    },
-    {
-     "label": "Stand by Power consumption",
-     "value": "≤ 0.5W"
-    },
-    {
-     "label": "AC Power Supply",
-     "value": "AC100-240V,50/60Hz"
-    },
-    {
      "label": "TV Size",
      "value": "43 \", 50\", 55\", 65\""
     }
@@ -9909,210 +7104,6 @@
     {
      "label": "Model",
      "value": "VP8875KV"
-    },
-    {
-     "label": "Backlight Type",
-     "value": "DLED"
-    },
-    {
-     "label": "Active Area",
-     "value": "940.95(H) x 529.29(V)(42.5”)"
-    },
-    {
-     "label": "Aspect Ratio",
-     "value": "16:9"
-    },
-    {
-     "label": "Resolution/",
-     "value": "3840×2160"
-    },
-    {
-     "label": "Refresh Rate",
-     "value": "60Hz"
-    },
-    {
-     "label": "Luminance",
-     "value": "250 cd/m²±10%"
-    },
-    {
-     "label": "Contrast Ratio",
-     "value": "1200:1"
-    },
-    {
-     "label": "Display Colors",
-     "value": "1.07G (8bits + FRC )"
-    },
-    {
-     "label": "Response Time",
-     "value": "8ms"
-    },
-    {
-     "label": "View Angle",
-     "value": "178H/178V"
-    },
-    {
-     "label": "OSD Language/OSD",
-     "value": "English, French, German, Italian, Spanish, Portuguese"
-    },
-    {
-     "label": "Sleep Timers",
-     "value": "Yes"
-    },
-    {
-     "label": "Auto Shut off",
-     "value": "Yes"
-    },
-    {
-     "label": "Hotel Mode",
-     "value": "Yes"
-    },
-    {
-     "label": "Max Storage Channels",
-     "value": "ATV:99CH，DVB-T2:700CH，DVB-S2:3000CH"
-    },
-    {
-     "label": "HDMI Version/HDMI",
-     "value": "2.0 HDCP Version:2.2"
-    },
-    {
-     "label": "USB Chanel Function/USB",
-     "value": "SW Upgrade、Multimedia"
-    },
-    {
-     "label": "Other",
-     "value": "EPG，Subtitle，LCN"
-    },
-    {
-     "label": "CPU",
-     "value": "4 x CA53             1.5GHz"
-    },
-    {
-     "label": "GPU",
-     "value": "MaliG52MC1         470MHz"
-    },
-    {
-     "label": "RAM",
-     "value": "1.5GB"
-    },
-    {
-     "label": "FLASH Memory",
-     "value": "4GB"
-    },
-    {
-     "label": "WIFI",
-     "value": "2.4G,Support 802.11b/g/n   Bluetooth"
-    },
-    {
-     "label": "Ethernet/",
-     "value": "10M/100M"
-    },
-    {
-     "label": "Android",
-     "value": "Vidaa OS U4.1"
-    },
-    {
-     "label": "App",
-     "value": "Netflix，youtube，prime video, Showmax"
-    },
-    {
-     "label": "TV Input",
-     "value": "ATV/DVB-C/DVB-T2/DVB-S2"
-    },
-    {
-     "label": "Video System",
-     "value": "ATV:PAL, SECAM DTV: MPEG-2, MPEG-4, H.265.Main@L5.1-1920*1080@60fps"
-    },
-    {
-     "label": "Sound System",
-     "value": "ATV:BG, DK, I, NICAM / A2 DTV:MPEG-1 layer 1/2,MPEG-2 layer 2/AC3/EAC3"
-    },
-    {
-     "label": "HDMI Video Format",
-     "value": "480i, 480p, 720p, 1080i, 1080p, 2160P"
-    },
-    {
-     "label": "USB Connection/USB",
-     "value": "Photo jpg/jpeg/bmp/png"
-    },
-    {
-     "label": "Movie",
-     "value": "avi/mpg/ts/mov/mkv/dat/mp4/vob/3gp/ogg/ts/tp/trp/webm"
-    },
-    {
-     "label": "Music",
-     "value": "mp3/aac/m4a/flac"
-    },
-    {
-     "label": "Subtitle",
-     "value": "srt/sub/smi"
-    },
-    {
-     "label": "Color Temperature",
-     "value": "Normal、Warm、Cool"
-    },
-    {
-     "label": "Backlight Adjustable",
-     "value": "No"
-    },
-    {
-     "label": "De-interlace",
-     "value": "3D"
-    },
-    {
-     "label": "Comb Filter",
-     "value": "3D"
-    },
-    {
-     "label": "Speaker Power",
-     "value": "10Wx2"
-    },
-    {
-     "label": "Stereo",
-     "value": "Yes"
-    },
-    {
-     "label": "Ethernet",
-     "value": "1"
-    },
-    {
-     "label": "Optical",
-     "value": "1"
-    },
-    {
-     "label": "AV (RCA)",
-     "value": "1"
-    },
-    {
-     "label": "RF IN",
-     "value": "2"
-    },
-    {
-     "label": "HDMI (ARC)",
-     "value": "1"
-    },
-    {
-     "label": "HDMI",
-     "value": "2"
-    },
-    {
-     "label": "USB",
-     "value": "2"
-    },
-    {
-     "label": "AUX",
-     "value": "1"
-    },
-    {
-     "label": "Working Power Consumption",
-     "value": "43KV: ≤ 85W 50KV: ≤ 110W 55KV: ≤ 150W 65KV: ≤ 200W"
-    },
-    {
-     "label": "Stand by Power consumption",
-     "value": "≤ 0.5W"
-    },
-    {
-     "label": "AC Power Supply",
-     "value": "AC100-240V,50/60Hz"
     }
    ],
    "dimensions": [],
@@ -10320,94 +7311,9 @@
     {
      "label": "Model",
      "value": "VPVP1"
-    },
-    {
-     "label": "Model No.",
-     "value": "VPVP1"
-    },
-    {
-     "label": "Bluetooth Version",
-     "value": "V5.0"
-    },
-    {
-     "label": "Bluetooth Profile",
-     "value": "HSP,HFP,A2DP,AVRCP"
-    },
-    {
-     "label": "Compatibility",
-     "value": "Android, IOS"
-    },
-    {
-     "label": "Working range",
-     "value": "15m"
-    },
-    {
-     "label": "Driver Size",
-     "value": "Φ7mm 32Ω"
-    },
-    {
-     "label": "Earphone battery capacity",
-     "value": "40mAh*2"
-    },
-    {
-     "label": "Charging case battery capacity",
-     "value": "480 mAh"
-    },
-    {
-     "label": "Charge Jack",
-     "value": "Type C"
-    },
-    {
-     "label": "Charging time",
-     "value": "1.5 hours"
-    },
-    {
-     "label": "Talk time",
-     "value": "5 hours"
-    },
-    {
-     "label": "Music Play time",
-     "value": "7 hours(80% volume)"
-    },
-    {
-     "label": "Standby time",
-     "value": "100 hours"
-    },
-    {
-     "label": "Controls",
-     "value": "MFB- Touch sensor control"
-    },
-    {
-     "label": "Charging case size",
-     "value": "99mm*87.6mm*67mm"
-    },
-    {
-     "label": "Earbuds size",
-     "value": "69mm*60mm*58mm"
-    },
-    {
-     "label": "Sweat and Water Resistant",
-     "value": "IPX4"
-    },
-    {
-     "label": "Earbuds Weight",
-     "value": "4.4g*2"
-    },
-    {
-     "label": "Charging case weight",
-     "value": "50g"
     }
    ],
-   "dimensions": [
-    {
-     "label": "Earbuds Weight",
-     "value": "4.4g*2"
-    },
-    {
-     "label": "Charging case weight",
-     "value": "50g"
-    }
-   ],
+   "dimensions": [],
    "in_stock": true,
    "stock_status": "Low on stock",
    "tags": [
