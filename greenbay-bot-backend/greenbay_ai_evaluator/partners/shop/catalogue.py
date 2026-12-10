@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -165,10 +166,16 @@ def payload(slug: str) -> dict | None:
 # ---------------------------------------------------------------- refresh
 
 def _age_seconds(slug: str) -> float:
-    paths = _candidates(slug)
-    if not paths:
+    """Age of the freshest catalogue by its own scraped_at stamp (a deploy
+    resets file times, so mtime would hide a stale bundled file)."""
+    data = load(slug)
+    try:
+        stamp = datetime.fromisoformat(str((data or {}).get("scraped_at")))
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        return time.time() - stamp.timestamp()
+    except (TypeError, ValueError):
         return float("inf")
-    return time.time() - max(p.stat().st_mtime for p in paths)
 
 
 def refresh_now(slug: str) -> bool:
@@ -188,8 +195,9 @@ def refresh_now(slug: str) -> bool:
 
 
 async def refresh_loop() -> None:
-    """Once a day per partner (and at startup when the file is a day old).
-    The scrape runs in a worker thread so the event loop never waits on it."""
+    """Once a day per partner (and soon after startup when the catalogue is
+    a day old). Started from app.main's lifespan. The scrape runs in a worker
+    thread so the event loop never waits on it; failures keep the old file."""
     await asyncio.sleep(60)  # let the app finish starting
     while True:
         for slug in SCRAPERS:
@@ -204,9 +212,3 @@ async def refresh_loop() -> None:
         await asyncio.sleep(3600)  # checks hourly; scrapes only when a day old
 
 
-def start_refresh_loop() -> asyncio.Task | None:
-    try:
-        return asyncio.get_running_loop().create_task(refresh_loop())
-    except Exception as e:  # noqa: BLE001
-        logger.warning(f"Shop catalogue refresh not started: {e}")
-        return None

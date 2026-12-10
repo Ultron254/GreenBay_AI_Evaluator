@@ -39,6 +39,7 @@ MIN_PRODUCTS = 10  # anything fewer is treated as a broken scrape
 
 BUNDLED = Path(__file__).resolve().parent / "data" / "vision-plus.json"
 
+_MEASURE_RE = re.compile(r"\d\s*(mm|cm|m|kg|kgs|g|in|inch|inches|\"|″)(?![a-z])", re.I)
 _DIM_RE = re.compile(r"dimension|weight|depth|height|width|\(\s*w\s*[x×*]|\bw\s*[x×*]\s*d|package size|product size|net size", re.I)
 
 
@@ -50,9 +51,20 @@ def _text(value: str) -> str:
 
 
 def _get(session: requests.Session, url: str, **params):
-    resp = session.get(url, params=params or None, timeout=TIMEOUT)
-    resp.raise_for_status()
-    return resp
+    """GET with one polite retry after a pause (timeouts and 5xx only)."""
+    for attempt in (1, 2):
+        try:
+            resp = session.get(url, params=params or None, timeout=TIMEOUT)
+            if resp.status_code >= 500 and attempt == 1:
+                time.sleep(3)
+                continue
+            resp.raise_for_status()
+            return resp
+        except (requests.Timeout, requests.ConnectionError):
+            if attempt == 2:
+                raise
+            time.sleep(3)
+    raise RuntimeError(f"unreachable: {url}")
 
 
 def _categories(session: requests.Session) -> list[dict]:
@@ -93,6 +105,19 @@ def _short_bullets(short_html: str) -> list[dict]:
                 rows.append({"label": key, "value": val})
         elif txt:
             rows.append({"label": "", "value": txt})
+    return rows
+
+
+def _desc_tables(desc_html: str) -> list[dict]:
+    """Label/value rows from the spec tables in the long description."""
+    desc_html = re.sub(r"\[/?[a-z_]+[^\]]*\]", " ", html.unescape(desc_html or ""))  # page-builder shortcodes
+    soup = BeautifulSoup(desc_html, "html.parser")
+    rows = []
+    for tr in soup.select("table tr"):
+        cells = [c.get_text(" ", strip=True) for c in tr.find_all(["th", "td"])]
+        cells = [c for c in cells if c]
+        if len(cells) >= 2 and len(cells[0]) <= 80:
+            rows.append({"label": cells[0].rstrip(":"), "value": " ".join(cells[1:])})
     return rows
 
 
@@ -149,12 +174,13 @@ def _product(raw: dict, specs: list[dict]) -> dict:
     highlights = _short_bullets(raw.get("short_description", ""))
     full: list[dict] = []
     seen: set[str] = set()
-    for row in list(specs) + attrs + [h for h in highlights if h["label"]]:
+    tables = _desc_tables(raw.get("description", ""))
+    for row in list(specs) + tables + attrs + [h for h in highlights if h["label"]]:
         key = row["label"].lower()
         if key and key not in seen and row["value"]:
             seen.add(key)
             full.append(row)
-    dimensions = [s for s in full if _DIM_RE.search(s["label"])]
+    dimensions = [s for s in full if _DIM_RE.search(s["label"]) and _MEASURE_RE.search(s["value"])]
 
     images = raw.get("images") or []
     cats = raw.get("categories") or []

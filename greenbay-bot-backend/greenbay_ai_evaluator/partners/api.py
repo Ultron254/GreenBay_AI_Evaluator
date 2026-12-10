@@ -120,10 +120,3 @@ def partner_event(slug: str, body: dict | None = Body(default=None), db: Session
         db.rollback()
         logger.warning(f"partner {cfg.slug}: {event_type} ping not recorded: {e}")
     return Response(status_code=204)
-
-
-# Swap-credit shop (catalogue API + /vision-plus/shop page), kept in partners/shop/.
-from greenbay_ai_evaluator.partners.shop.router import shop_api_router, shop_page_router  # noqa: E402
-
-partner_api_router.include_router(shop_api_router)
-partner_page_router.include_router(shop_page_router)

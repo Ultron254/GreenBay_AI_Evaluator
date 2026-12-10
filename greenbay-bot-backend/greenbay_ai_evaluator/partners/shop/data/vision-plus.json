@@ -1,5 +1,5 @@
 {
- "scraped_at": "2026-12-10T09:53:05+00:00",
+ "scraped_at": "2026-12-10T09:59:59+00:00",
  "source": "https://visionplus.co.ke",
  "platform": "WooCommerce Store API (wp-json/wc/store/v1)",
  "categories": [
@@ -579,6 +579,34 @@
     {
      "label": "Model",
      "value": "VP8832QA"
+    },
+    {
+     "label": "Screen size",
+     "value": "32″"
+    },
+    {
+     "label": "Panel",
+     "value": "QLED (quantum dot), frameless"
+    },
+    {
+     "label": "Sound",
+     "value": "2 x 8W speakers"
+    },
+    {
+     "label": "Connectivity",
+     "value": "Wi-Fi / Bluetooth / 2 x HDMI (CEC) / 2 x USB / Optical / Headphone out / Ethernet / AV in"
+    },
+    {
+     "label": "TV Input",
+     "value": "DVB-T/T2/C, DVB-S/S2 (free-to-air & satellite)"
+    },
+    {
+     "label": "Delivery",
+     "value": "Nationwide delivery available"
+    },
+    {
+     "label": "Payment",
+     "value": "M-Pesa & Card"
     }
    ],
    "dimensions": [
@@ -890,6 +918,34 @@
     {
      "label": "Model",
      "value": "VP8843QA"
+    },
+    {
+     "label": "Screen size",
+     "value": "43″"
+    },
+    {
+     "label": "Panel",
+     "value": "QLED (quantum dot), frameless"
+    },
+    {
+     "label": "Sound",
+     "value": "2 x 8W speakers"
+    },
+    {
+     "label": "Connectivity",
+     "value": "Wi-Fi / Bluetooth / 2 x HDMI (CEC) / 2 x USB / Optical / Headphone out / Ethernet / AV in"
+    },
+    {
+     "label": "TV Input",
+     "value": "DVB-T/T2/C, DVB-S/S2 (free-to-air & satellite)"
+    },
+    {
+     "label": "Delivery",
+     "value": "Nationwide delivery available"
+    },
+    {
+     "label": "Payment",
+     "value": "M-Pesa & Card"
     }
    ],
    "dimensions": [
@@ -1082,6 +1138,50 @@
     {
      "label": "Model",
      "value": "VPHP1NC"
+    },
+    {
+     "label": "Noise Cancellation",
+     "value": "Hybrid Active Noise Cancelling, up to 35±3dB"
+    },
+    {
+     "label": "Driver Unit",
+     "value": "40mm"
+    },
+    {
+     "label": "Frequency Response",
+     "value": "20Hz–20kHz"
+    },
+    {
+     "label": "Bluetooth",
+     "value": "Version 5.4"
+    },
+    {
+     "label": "Operation Distance",
+     "value": "10m"
+    },
+    {
+     "label": "Battery",
+     "value": "3.7V 400mAh"
+    },
+    {
+     "label": "Playtime",
+     "value": "Up to 30 hours"
+    },
+    {
+     "label": "Charging Port",
+     "value": "USB Type-C"
+    },
+    {
+     "label": "Ear Muffs",
+     "value": "Interchangeable (detachable fabric ear muffs)"
+    },
+    {
+     "label": "Companion App",
+     "value": "Mobile app support"
+    },
+    {
+     "label": "In the Box",
+     "value": "Hybrid ANC headphones, protective hard-shell carrying case, Type-C charging cable, color box with hook"
     }
    ],
    "dimensions": [],
@@ -1168,6 +1268,46 @@
     {
      "label": "Model",
      "value": "VP2122SB"
+    },
+    {
+     "label": "Channels",
+     "value": "2.1CH"
+    },
+    {
+     "label": "Power output",
+     "value": "480W Total Speaker Power"
+    },
+    {
+     "label": "Premium Feature",
+     "value": "Dolby Audio"
+    },
+    {
+     "label": "Sub woofer Speaker",
+     "value": "8″ Wireless"
+    },
+    {
+     "label": "Sound bar Speaker",
+     "value": "40mm x 80mm x4"
+    },
+    {
+     "label": "Source Input",
+     "value": "BT / HDMI (ARC) / OPT / USB Playback"
+    },
+    {
+     "label": "Bluetooth",
+     "value": "Version: 5.4"
+    },
+    {
+     "label": "Indicator",
+     "value": "LED"
+    },
+    {
+     "label": "Remote Control",
+     "value": "Included"
+    },
+    {
+     "label": "Build",
+     "value": "Extruded Plastic Tube with Metallic Grille"
     }
    ],
    "dimensions": [],
@@ -1256,9 +1396,54 @@
     {
      "label": "Model",
      "value": "VP7141SB"
+    },
+    {
+     "label": "Power output",
+     "value": "1600W Max Power"
+    },
+    {
+     "label": "Premium Feature",
+     "value": "Dolby Atmos (7.1.4 channel)"
+    },
+    {
+     "label": "Sub woofer Speaker",
+     "value": "10″ Wireless"
+    },
+    {
+     "label": "Height Speakers",
+     "value": "4 Up-firing"
+    },
+    {
+     "label": "Surround Speakers",
+     "value": "2 Fully Wireless"
+    },
+    {
+     "label": "Satellite Speaker Battery",
+     "value": "4500mAh"
+    },
+    {
+     "label": "Sound Processing",
+     "value": "DSP Chip"
+    },
+    {
+     "label": "Source Input",
+     "value": "BT / HDMI (ARC) / OPT"
+    },
+    {
+     "label": "Bluetooth",
+     "value": "Version: 5.3"
+    },
+    {
+     "label": "Remote Control",
+     "value": "Included"
     }
    ],
-   "dimensions": [],
+   "dimensions": [
+    {
+     "label": "Height Speakers",
+     "value": "4 Up-firing"
+    }
+   ],
    "in_stock": false,
    "stock_status": "Out of stock",
    "tags": [
@@ -1464,6 +1649,10 @@
     {
      "label": "Model",
      "value": "VPSC4050B"
+    },
+    {
+     "label": "Standout Features",
+     "value": "excellence with our advanced 4 Gas Standing Cooker. This powerful appliance delivers consistent, responsive gas cooking across all four burners, offering unparalleled flexibility and precision for all your cooking endeavors. Enhanced safety features provide peace of mind, allowing you to focus on creating delicious dishes. Standout Features 4 GAS STANDING COOKER 50×50 SHINY ENAMEL HOB 4 GAS BURNERS (INCLUDING HIGH-POWER BURNER) 2 YEARS WARRANTY"
     }
    ],
    "dimensions": [],
@@ -1972,9 +2161,46 @@
     {
      "label": "Model",
      "value": "VPSF18T"
+    },
+    {
+     "label": "18-inch blade diameter",
+     "value": "for wide air coverage and powerful cooling performance"
+    },
+    {
+     "label": "7-blade design",
+     "value": "ensures smooth, efficient airflow with reduced noise"
+    },
+    {
+     "label": "Adjustable height stand",
+     "value": "allows you to customize the fan position to your preference"
+    },
+    {
+     "label": "Oscillating head",
+     "value": "distributes cool air evenly throughout the room"
+    },
+    {
+     "label": "Multiple speed settings",
+     "value": "let you control airflow intensity for personalized comfort"
+    },
+    {
+     "label": "Tilting head",
+     "value": "for directional airflow control"
+    },
+    {
+     "label": "Sturdy, stable base",
+     "value": "ensures safe operation on any flat surface"
+    },
+    {
+     "label": "Easy assembly",
+     "value": "– ready to use in minutes"
     }
    ],
-   "dimensions": [],
+   "dimensions": [
+    {
+     "label": "Adjustable height stand",
+     "value": "allows you to customize the fan position to your preference"
+    }
+   ],
    "in_stock": false,
    "stock_status": "Out of stock",
    "tags": []
@@ -2047,9 +2273,46 @@
     {
      "label": "Model",
      "value": "VPSF16T"
+    },
+    {
+     "label": "16-inch blade diameter",
+     "value": "for wide air coverage and powerful cooling performance"
+    },
+    {
+     "label": "5-blade design",
+     "value": "ensures smooth, efficient airflow with reduced noise"
+    },
+    {
+     "label": "Adjustable height stand",
+     "value": "allows you to customize the fan position to your preference"
+    },
+    {
+     "label": "Oscillating head",
+     "value": "distributes cool air evenly throughout the room"
+    },
+    {
+     "label": "Multiple speed settings",
+     "value": "let you control airflow intensity for personalized comfort"
+    },
+    {
+     "label": "Tilting head",
+     "value": "for directional airflow control"
+    },
+    {
+     "label": "Sturdy, stable base",
+     "value": "ensures safe operation on any flat surface"
+    },
+    {
+     "label": "Easy assembly",
+     "value": "– ready to use in minutes"
     }
    ],
-   "dimensions": [],
+   "dimensions": [
+    {
+     "label": "Adjustable height stand",
+     "value": "allows you to customize the fan position to your preference"
+    }
+   ],
    "in_stock": false,
    "stock_status": "Out of stock",
    "tags": []
@@ -2489,6 +2752,38 @@
     {
      "label": "Model",
      "value": "VPTB8A"
+    },
+    {
+     "label": "Powerful Performance",
+     "value": "– MT8768X octa-core 2.0GHz processor with 4GB DDR3 RAM"
+    },
+    {
+     "label": "Crisp 8″ Display",
+     "value": "– 1280×800 IPS screen with 10-point capacitive touch and 2.5D glass"
+    },
+    {
+     "label": "Ample Storage",
+     "value": "– 128GB internal storage expandable up to 1TB with microSD"
+    },
+    {
+     "label": "4G LTE Connectivity",
+     "value": "– Stay connected anywhere with WiFi and cellular data support"
+    },
+    {
+     "label": "Long Battery Life",
+     "value": "– 5200mAh battery for all-day use"
+    },
+    {
+     "label": "Dual Cameras",
+     "value": "– 5MP rear camera with flash and 2MP front camera for photos and video calls"
+    },
+    {
+     "label": "Premium Audio",
+     "value": "– Dual 8W box speakers for an immersive sound experience"
+    },
+    {
+     "label": "Complete Package",
+     "value": "– Includes charger, cable, screen protector, and SIM eject tool"
     }
    ],
    "dimensions": [],
@@ -2569,6 +2864,34 @@
     {
      "label": "Model",
      "value": "VPPJ250A"
+    },
+    {
+     "label": "True 1080P Resolution",
+     "value": "– Sharp, detailed images with Texas Instruments DLP technology"
+    },
+    {
+     "label": "Portable Design",
+     "value": "– Ultra-compact at just 0.88kg with built-in 15000mAh battery"
+    },
+    {
+     "label": "Smart Android System",
+     "value": "– Built-in Android 9.0 with WiFi, Bluetooth 5.0, and wireless screen mirroring"
+    },
+    {
+     "label": "Versatile Connectivity",
+     "value": "– HDMI 2.0, USB, wireless casting, and multiple projection modes"
+    },
+    {
+     "label": "Auto Focus & Keystone",
+     "value": "– TOF laser focus with ±30° automatic trapezoidal correction"
+    },
+    {
+     "label": "Immersive Audio",
+     "value": "– Dual 5W speakers with super bass surround sound"
+    },
+    {
+     "label": "3D Ready",
+     "value": "– Supports DLP-LINK 3D with compatible glasses"
     }
    ],
    "dimensions": [],
@@ -2890,9 +3213,50 @@
     {
      "label": "Model",
      "value": "VP2080TS"
+    },
+    {
+     "label": "Output Power",
+     "value": "360W (Max Power)"
+    },
+    {
+     "label": "Height",
+     "value": "95CM"
+    },
+    {
+     "label": "Warranty",
+     "value": "2 Years"
+    },
+    {
+     "label": "Body",
+     "value": "Hand-made wooden cabinet for powerful bass and elegant design."
+    },
+    {
+     "label": "Speaker (SUB)",
+     "value": "8” X2"
+    },
+    {
+     "label": "Speaker (MID)",
+     "value": "4” X2"
+    },
+    {
+     "label": "Speaker (TWEETERS)",
+     "value": "1″ X2"
+    },
+    {
+     "label": "Features",
+     "value": "BT/USB/ AUX/ LED DISPLAY/ HDMI/ REMOTE"
+    },
+    {
+     "label": "FM Radio",
+     "value": "Yes"
     }
    ],
-   "dimensions": [],
+   "dimensions": [
+    {
+     "label": "Height",
+     "value": "95CM"
+    }
+   ],
    "in_stock": true,
    "stock_status": "Low on stock",
    "tags": [
@@ -2988,9 +3352,50 @@
     {
      "label": "Model",
      "value": "VP2060TS"
+    },
+    {
+     "label": "Output Power",
+     "value": "240W (Max Power)"
+    },
+    {
+     "label": "Warranty",
+     "value": "2 Years"
+    },
+    {
+     "label": "Body",
+     "value": "Hand-made wooden cabinet for powerful bass and elegant design."
+    },
+    {
+     "label": "Height",
+     "value": "62CM"
+    },
+    {
+     "label": "Speaker (SUB)",
+     "value": "6.5” X2"
+    },
+    {
+     "label": "Speaker (MID)",
+     "value": "3” X2"
+    },
+    {
+     "label": "Speaker (TWEETERS)",
+     "value": "1″ X2"
+    },
+    {
+     "label": "Features",
+     "value": "BT/USB/ AUX/ LED DISPLAY/ HDMI/ REMOTE"
+    },
+    {
+     "label": "FM Radio",
+     "value": "Yes"
     }
    ],
-   "dimensions": [],
+   "dimensions": [
+    {
+     "label": "Height",
+     "value": "62CM"
+    }
+   ],
    "in_stock": true,
    "stock_status": "In stock",
    "tags": []
@@ -3054,6 +3459,30 @@
     {
      "label": "Model",
      "value": "VP2111SB"
+    },
+    {
+     "label": "Power Output",
+     "value": "240W Max Power"
+    },
+    {
+     "label": "Sub Woofer Speaker",
+     "value": "5.25-inch"
+    },
+    {
+     "label": "Sound Bar Speakers",
+     "value": "2.25-inch X2"
+    },
+    {
+     "label": "Source input",
+     "value": "BT/ USB/ OPTICAL/ HDMI/ AUX"
+    },
+    {
+     "label": "FM Radio",
+     "value": "None"
+    },
+    {
+     "label": "Bluetooth",
+     "value": "Version: 5.1"
     }
    ],
    "dimensions": [],
@@ -3124,6 +3553,26 @@
     {
      "label": "Model",
      "value": "VP2113SB"
+    },
+    {
+     "label": "Power output",
+     "value": "360W Max Power"
+    },
+    {
+     "label": "Power",
+     "value": "SMPS 100V-240V ~ 50/60Hz"
+    },
+    {
+     "label": "Source input",
+     "value": "HDMI(ARC), Optical, USB"
+    },
+    {
+     "label": "FM Radio",
+     "value": "None"
+    },
+    {
+     "label": "Bluetooth",
+     "value": "Version: 5.0"
     }
    ],
    "dimensions": [],
@@ -3211,6 +3660,38 @@
     {
      "label": "Model",
      "value": "VP2121SB"
+    },
+    {
+     "label": "Power output",
+     "value": "450W Max Power"
+    },
+    {
+     "label": "Premium Feature",
+     "value": "Dolby Audio"
+    },
+    {
+     "label": "Sub woofer Speaker",
+     "value": "6.5″"
+    },
+    {
+     "label": "Sound bar Speaker",
+     "value": "2.25″ X 4"
+    },
+    {
+     "label": "Power Input",
+     "value": "110V-240V~50Hz/60Hz"
+    },
+    {
+     "label": "Source Input",
+     "value": "BT / AUX / HDMI(ARC) / OPT / USB"
+    },
+    {
+     "label": "FM Radio",
+     "value": "None"
+    },
+    {
+     "label": "Bluetooth",
+     "value": "Version: 5.3"
     }
    ],
    "dimensions": [],
@@ -7087,12 +7568,7 @@
    ],
    "summary": "Replacement remote control for the Vision Plus 50″ 4K Smart TV.",
    "highlights": [],
-   "specs": [
-    {
-     "label": "Model",
-     "value": "504KRMT"
-    }
-   ],
+   "specs": [],
    "dimensions": [],
    "in_stock": false,
    "stock_status": "Out of stock",
