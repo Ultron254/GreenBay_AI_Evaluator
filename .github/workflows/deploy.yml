@@ -275,11 +275,21 @@ jobs:
             sudo docker exec greenbay-bot python3 scripts/seed_pricing_policy.py < /dev/null || true
 
             echo "=== Verifying HTTP /health ==="
-            curl -sf http://localhost:9100/health || (
+            # Retry: right after a recreate the app can reset the first
+            # connection (10 Dec 2026 outage). Whatever happens, nginx is
+            # recreated before giving up, so it never keeps pointing at a
+            # removed container (that is what turned a slow start into a 502).
+            HEALTH_OK=0
+            for _i in $(seq 1 20); do
+              if curl -sf http://localhost:9100/health > /dev/null; then HEALTH_OK=1; break; fi
+              echo "  /health not ready yet (attempt ${_i})"; sleep 3
+            done
+            if [ "$HEALTH_OK" != "1" ]; then
               echo "HEALTH CHECK FAILED"
               sudo docker compose logs --tail=200 app || true
+              sudo docker compose up -d --no-deps --force-recreate nginx < /dev/null || true
               exit 1
-            )
+            fi
 
             # nginx.conf is bind-mounted read-only, so a changed config only
             # takes effect on reload. Without this the CSP / GA4 / frame-ancestors
