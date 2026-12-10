@@ -207,3 +207,21 @@ def test_team_page_route_checks_the_code():
     r = c.get("/vision-plus/team/team-test-1")
     assert r.status_code == 200 and r.headers["X-Robots-Tag"].startswith("noindex")
     assert c.get("/mika/team/team-test-1").status_code == 404
+
+
+def test_vision_plus_accept_on_a_review_item_is_not_refused(db, kenya, sent_emails, monkeypatch):  # noqa: F811
+    """The figure-shown rule refuses Accept for hidden figures, but a partner
+    swap is guarded by its credit, so a review-routed Vision Plus item that was
+    shown a credit can be accepted."""
+    from greenbay_ai_evaluator.services import outcome_service
+
+    out = router.evaluate_trade_in(_vp(), db)
+    # Treat it as an item that went to a person: no engine figure was shown.
+    monkeypatch.setattr(outcome_service, "engine_figure_was_shown", lambda *_a, **_k: False)
+    amount = out.partner["credit_offer"]
+    assert amount and amount >= 500
+    router.accept_offer(out.session_id, {"accepted_amount": amount}, db)
+    vs = db.query(ValuationSession).filter(ValuationSession.id == out.session_id).one()
+    assert vs.partner_customer_decision == "accepted"
+    credit = db.query(PartnerCredit).filter(PartnerCredit.valuation_session_id == vs.id).one()
+    assert credit.status == ledger.ACCEPTED
