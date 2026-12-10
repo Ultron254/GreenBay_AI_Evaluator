@@ -263,6 +263,10 @@ async def lifespan(app: FastAPI):
     scraper_task = asyncio.create_task(_shopify_scraper_loop())
     logger.info("Shopify inventory scraper started (12-hour cycle)")
 
+    # Partner swap-credit shop catalogues: refresh once a day (thread, never blocks).
+    from greenbay_ai_evaluator.partners.shop.catalogue import refresh_loop as shop_refresh_loop
+    shop_refresh_task = asyncio.create_task(shop_refresh_loop())
+
     # Start pricing learner: initial load + hourly refresh from Google Sheet.
     # Uses the module's existing start_refresh_loop() (no wrapper needed).
     from greenbay_ai_evaluator.services.pricing_learner import (
@@ -313,6 +317,7 @@ async def lifespan(app: FastAPI):
         ("Pricing learner", learner_task),
         ("Reference data service", reference_data_task),
         ("Human price Sheet→Airtable sync", human_price_sync_task),
+        ("Shop catalogue refresh", shop_refresh_task),
     ):
         task.cancel()
         try:
@@ -411,6 +416,10 @@ def create_app() -> FastAPI:
     from greenbay_ai_evaluator.partners.swap import swap_router as partner_swap_router
     app.include_router(partner_swap_router, prefix="/tradein", tags=["Partner Trade-In (swap)"])
     app.include_router(partner_page_router, tags=["Partner Trade-In"])
+    # Swap-credit shop: public catalogue API and the /vision-plus/shop page.
+    from greenbay_ai_evaluator.partners.shop.router import shop_api_router, shop_page_router
+    app.include_router(shop_api_router, prefix="/tradein", tags=["Partner Shop"])
+    app.include_router(shop_page_router, tags=["Partner Shop"])
     register_partner_pages(app)
     # Listing requests ("List it on GreenBay at my price"): the customer's
     # form and the staff check-in routes. Before the evaluator router so its
