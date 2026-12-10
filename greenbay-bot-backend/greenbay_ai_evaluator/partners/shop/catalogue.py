@@ -104,6 +104,50 @@ def categories(slug: str) -> list[dict]:
     return out
 
 
+# The menu visionplus.co.ke shows in its header, mapped onto its WooCommerce
+# category slugs. A slug missing from the live data is simply skipped.
+MENUS = {
+    "vision-plus": [
+        ("TVs", "tvs", ["televisions", "qled"]),
+        ("Home Audio", "home-audio", ["audio", "sound-bar", "tower-speakers"]),
+        ("Home Appliances", "home-appliances", ["home-appliances"]),
+        ("Portable Audio", "portable-audio", ["wearables", "portable-audio", "vp-zen"]),
+        ("Digital IT", "digital-it", ["digital-it"]),
+        ("Accessories", "accessories", ["accessories", "bb2bbm"]),
+    ],
+}
+
+
+def menu(slug: str) -> list[dict]:
+    """Header menu groups: each lists the category ids it covers and its
+    sub-categories, with product counts. Falls back to the top categories."""
+    data = load(slug) or {}
+    products = data.get("products") or []
+    cats = data.get("categories") or []
+    by_slug = {c["slug"]: c for c in cats}
+    groups = MENUS.get(slug)
+    if not groups:
+        return [{"name": c["name"], "slug": c["slug"], "ids": [c["id"]], "children": c["children"],
+                 "count": c["count"]} for c in categories(slug)]
+    out = []
+    for name, gslug, cat_slugs in groups:
+        ids = [by_slug[s]["id"] for s in cat_slugs if s in by_slug]
+        if not ids:
+            continue
+        idset = set(ids)
+        count = sum(1 for p in products if idset & {c["id"] for c in p.get("categories") or []})
+        if not count:
+            continue
+        children = []
+        for c in cats:
+            if c.get("parent") in idset or (c["id"] in idset and len(ids) > 1):
+                n = sum(1 for p in products if c["id"] in {x["id"] for x in p.get("categories") or []})
+                if n and n < count:  # a sub-group that covers everything adds nothing
+                    children.append({"id": c["id"], "name": c["name"], "slug": c["slug"], "count": n})
+        out.append({"name": name, "slug": gslug, "ids": ids, "children": children, "count": count})
+    return out
+
+
 def payload(slug: str) -> dict | None:
     data = load(slug)
     if not data:
@@ -113,6 +157,7 @@ def payload(slug: str) -> dict | None:
         "scraped_at": data.get("scraped_at"),
         "source": data.get("source"),
         "categories": categories(slug),
+        "menu": menu(slug),
         "products": data.get("products") or [],
     }
 

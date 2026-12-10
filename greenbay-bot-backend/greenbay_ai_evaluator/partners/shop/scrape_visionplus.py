@@ -39,7 +39,7 @@ MIN_PRODUCTS = 10  # anything fewer is treated as a broken scrape
 
 BUNDLED = Path(__file__).resolve().parent / "data" / "vision-plus.json"
 
-_DIM_RE = re.compile(r"dimension|size \(w|weight|\bW\s*[x×]\s*D|depth|height|width", re.I)
+_DIM_RE = re.compile(r"dimension|weight|depth|height|width|\(\s*w\s*[x×*]|\bw\s*[x×*]\s*d|package size|product size|net size", re.I)
 
 
 def _text(value: str) -> str:
@@ -143,10 +143,17 @@ def _product(raw: dict, specs: list[dict]) -> dict:
         {"label": _text(a.get("name", "")), "value": ", ".join(_text(t["name"]) for t in a.get("terms", []))}
         for a in raw.get("attributes") or []
     ]
-    full = specs or attrs
-    if specs and attrs:  # keep any attribute the page grid did not show
-        seen = {s["label"].lower() for s in specs}
-        full = specs + [a for a in attrs if a["label"].lower() not in seen]
+    # The page's spec grid first, then any product attribute and any labelled
+    # line of the short description ("Screen size: 32 inch") it did not show.
+    # Most Vision Plus pages list the full spec only in that description.
+    highlights = _short_bullets(raw.get("short_description", ""))
+    full: list[dict] = []
+    seen: set[str] = set()
+    for row in list(specs) + attrs + [h for h in highlights if h["label"]]:
+        key = row["label"].lower()
+        if key and key not in seen and row["value"]:
+            seen.add(key)
+            full.append(row)
     dimensions = [s for s in full if _DIM_RE.search(s["label"])]
 
     images = raw.get("images") or []
@@ -167,7 +174,7 @@ def _product(raw: dict, specs: list[dict]) -> dict:
         "thumbnail": images[0].get("thumbnail") if images else None,
         "gallery": [i["src"] for i in images],
         "summary": _intro(raw.get("short_description", "")),
-        "highlights": _short_bullets(raw.get("short_description", "")),
+        "highlights": highlights,
         "specs": full,
         "dimensions": dimensions,
         "in_stock": bool(raw.get("is_in_stock")),

@@ -5,11 +5,17 @@
   var SLUG = 'vision-plus';
   var API = '/tradein/partners/' + SLUG;
   var PICK_KEY = 'gb_vp_pick';
+  var SYNONYMS = {
+    fridge: ['refrigerator', 'freezer'], fridges: ['refrigerator', 'freezer'], tv: ['television', ' tv'],
+    tvs: ['television', ' tv'], telly: ['television'], speaker: ['sound', 'speaker', 'audio'],
+    washer: ['washing'], cooker: ['cooker', 'oven'], dispenser: ['dispenser'], earphones: ['ear', 'neckband'],
+    headphones: ['headphone', 'neckband'], watch: ['watch'], phone: ['phone'], charger: ['charger', 'adaptor']
+  };
 
   var params = new URLSearchParams(window.location.search);
   var REF = (params.get('ref') || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32);
 
-  var state = { products: [], categories: [], cat: '', sub: '', q: '', current: null };
+  var state = { products: [], menu: [], cat: '', sub: '', q: '', current: null };
   var $ = function (id) { return document.getElementById(id); };
 
   function esc(s) {
@@ -28,34 +34,42 @@
   function inCat(p, id) {
     return (p.categories || []).some(function (c) { return String(c.id) === String(id); });
   }
+  function group(slug) { return state.menu.filter(function (g) { return g.slug === slug; })[0]; }
+  function inGroup(p, g) { return g.ids.some(function (id) { return inCat(p, id); }); }
 
   // ------------------------------------------------------------ list view
   function filtered() {
     var q = state.q.toLowerCase();
     return state.products.filter(function (p) {
-      if (state.cat && !inCat(p, state.cat)) return false;
+      var g = state.cat && group(state.cat);
+      if (g && !inGroup(p, g)) return false;
       if (state.sub && !inCat(p, state.sub)) return false;
       if (!q) return true;
-      var hay = (p.name + ' ' + p.model + ' ' + (p.categories || []).map(function (c) { return c.name; }).join(' ')).toLowerCase();
-      return q.split(/\s+/).every(function (w) { return hay.indexOf(w) !== -1; });
+      var hay = (p.name + ' ' + p.model + ' ' + (p.categories || []).map(function (c) { return c.name; }).join(' ') +
+        ' ' + (p.tags || []).join(' ')).toLowerCase();
+      return q.split(/\s+/).every(function (w) {
+        var alts = [w].concat(SYNONYMS[w] || []);
+        return alts.some(function (a) { return hay.indexOf(a) !== -1; });
+      });
     });
   }
 
   function renderNav() {
-    var cats = state.categories;
+    var cats = state.menu;
     var chips = ['<button type="button" role="tab" data-cat="" class="' + (state.cat ? '' : 'on') + '">All</button>'];
     var nav = [];
     cats.forEach(function (c) {
-      chips.push('<button type="button" role="tab" data-cat="' + c.id + '" class="' + (String(state.cat) === String(c.id) ? 'on' : '') + '">' + esc(c.name) + '</button>');
-      nav.push('<a href="#" data-cat="' + c.id + '" class="' + (String(state.cat) === String(c.id) ? 'on' : '') + '">' + esc(c.name) + '</a>');
+      var on = state.cat === c.slug ? 'on' : '';
+      chips.push('<button type="button" role="tab" data-cat="' + esc(c.slug) + '" class="' + on + '">' + esc(c.name) + ' <span>' + c.count + '</span></button>');
+      nav.push('<a href="?cat=' + esc(c.slug) + '" data-cat="' + esc(c.slug) + '" class="' + on + '">' + esc(c.name) + '</a>');
     });
     $('catChips').innerHTML = chips.join('');
     $('catNav').innerHTML = nav.join('');
-    var cur = cats.filter(function (c) { return String(c.id) === String(state.cat); })[0];
+    var cur = group(state.cat);
     var subs = cur && cur.children && cur.children.length ? cur.children : [];
     $('subChips').innerHTML = subs.length ? ['<button type="button" data-sub="" class="' + (state.sub ? '' : 'on') + '">All ' + esc(cur.name) + '</button>']
       .concat(subs.map(function (s) {
-        return '<button type="button" data-sub="' + s.id + '" class="' + (String(state.sub) === String(s.id) ? 'on' : '') + '">' + esc(s.name) + '</button>';
+        return '<button type="button" data-sub="' + s.id + '" class="' + (String(state.sub) === String(s.id) ? 'on' : '') + '">' + esc(s.name) + ' <span>' + s.count + '</span></button>';
       })).join('') : '';
     $('listTitle').textContent = cur ? cur.name : (state.q ? 'Search results' : 'Shop');
     $('crumbCat').textContent = cur ? cur.name : 'Shop';
@@ -69,7 +83,7 @@
       (p.image ? '<img loading="lazy" src="' + esc(p.thumbnail || p.image) + '" alt="' + esc(p.name) + '">' : '') + '</div>' +
       '<div class="vp-card-body"><h3>' + esc(p.name) + '</h3>' +
       (p.model ? '<p class="vp-card-model">' + esc(p.model) + '</p>' : '') +
-      '<p class="vp-card-price">' + priceHtml(p) + '</p></div></a>';
+      '<p class="vp-card-price">' + priceHtml(p) + '</p><span class="vp-card-cta">View Details</span></div></a>';
   }
 
   function renderGrid() {
@@ -97,7 +111,10 @@
     $('pdpCat').textContent = (p.categories || []).map(function (c) { return c.name; }).join(', ');
     $('pdpName').textContent = p.name;
     $('pdpModel').textContent = p.model || 'Not listed';
-    $('pdpPrice').innerHTML = priceHtml(p);
+    var save = p.was_price && p.price ? Math.round((1 - p.price / p.was_price) * 100) : 0;
+    $('pdpPrice').innerHTML = (p.was_price ? '<del>' + esc(money(p.was_price, p.currency_prefix)) + '</del>' : '') +
+      '<span class="big">' + esc(money(p.price, p.currency_prefix)) + '</span>' +
+      (save > 0 ? '<span class="vp-save">Save ' + save + '%</span>' : '');
     $('pdpStock').textContent = p.stock_status || (p.in_stock ? 'In stock' : 'Out of stock');
     $('pdpStock').className = 'vp-stock ' + (p.in_stock ? 'in' : 'out');
     $('pdpIntro').textContent = p.summary || '';
@@ -264,14 +281,13 @@
       return r.json();
     }).then(function (data) {
       state.products = data.products || [];
-      state.categories = data.categories || [];
+      state.menu = data.menu || [];
       if (data.scraped_at) {
         try { $('scrapedAt').textContent = new Date(data.scraped_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { /* keep default */ }
       }
       var want = params.get('cat');
       if (want) {
-        var c = state.categories.filter(function (x) { return x.slug === want; })[0];
-        if (c) state.cat = String(c.id);
+        if (group(want)) state.cat = want;
       }
       renderList();
       route();
