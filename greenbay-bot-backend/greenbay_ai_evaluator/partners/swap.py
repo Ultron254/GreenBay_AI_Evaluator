@@ -182,10 +182,7 @@ def _catalogue_product(slug: str, product_id: str | None) -> dict | None:
     except ImportError:
         return None
     try:
-        try:
-            p = get_product(product_id, partner=slug)
-        except TypeError:
-            p = get_product(product_id)
+        p = get_product(slug, product_id)
     except Exception as e:  # noqa: BLE001
         logger.warning(f"swap: catalogue lookup failed for {product_id}: {e}")
         return None
@@ -205,10 +202,19 @@ def _clean_product(p: dict, product_id: str | None, currency: str) -> dict[str, 
         price = float(p.get("price")) if p.get("price") not in (None, "") else None
     except (TypeError, ValueError):
         price = None
-    specs = p.get("specs") if isinstance(p.get("specs"), dict) else {}
+    def pairs(v) -> dict:
+        # The catalogue keeps specs and dimensions as [{label, value}, ...].
+        if isinstance(v, dict):
+            return v
+        if isinstance(v, list):
+            return {str(x.get("label") or "")[:80]: x.get("value") for x in v
+                    if isinstance(x, dict) and x.get("label") and x.get("value") not in (None, "")}
+        return {}
+
+    specs = pairs(p.get("specs"))
     dims = p.get("dimensions")
-    if isinstance(dims, dict):
-        dims = " x ".join(f"{v}" for v in dims.values() if v)
+    if isinstance(dims, (dict, list)):
+        dims = "; ".join(f"{k}: {v}" for k, v in pairs(dims).items())
     return {"id": s("id", 120) or product_id, "name": s("name"), "model": s("model", 160), "price": price,
             "currency": s("currency", 8) or currency, "url": s("url", 2000), "image": s("image", 2000),
             "specs": {str(k)[:80]: str(v)[:300] for k, v in list(specs.items())[:40]},

@@ -225,3 +225,19 @@ def test_vision_plus_accept_on_a_review_item_is_not_refused(db, kenya, sent_emai
     assert vs.partner_customer_decision == "accepted"
     credit = db.query(PartnerCredit).filter(PartnerCredit.valuation_session_id == vs.id).one()
     assert credit.status == ledger.ACCEPTED
+
+
+def test_selection_takes_the_listing_from_the_catalogue(db, kenya, client, sent_emails):  # noqa: F811
+    """The browser sends only an id; price, model, specs and dimensions come
+    from the scraped Vision Plus catalogue, so they cannot be made up."""
+    from greenbay_ai_evaluator.partners.shop.catalogue import list_products
+
+    _, credit = _accepted_vp(db)
+    p = next(x for x in list_products("vision-plus") if x.get("dimensions"))
+    r = client.post("/tradein/partners/vision-plus/selection",
+                    json={"reference": credit.reference, "product_id": str(p["id"]),
+                          "product": {"id": p["id"], "name": "made up", "price": 1}})
+    assert r.status_code == 200
+    got = r.json()["product"]
+    assert got["name"] == p["name"] and got["price"] == float(p["price"]) and got["model"] == p["model"]
+    assert got["specs"] and got["dimensions"]
