@@ -172,7 +172,6 @@
     var all = (state.data && state.data.items) || [];
     var items = visible();
     $('count').textContent = items.length === all.length ? '(' + all.length + ')' : '(' + items.length + ' of ' + all.length + ')';
-    $('export').disabled = !items.length;
     if (!all.length) {
       $('rows').innerHTML = '<div class="t-state"><p class="t-state-title">No customers in the last ' + state.days + ' days</p>' +
         '<p>When a customer checks an appliance through the Vision Plus swap page, they will show up here.</p></div>';
@@ -261,35 +260,6 @@
     '</article>';
   }
 
-  // ---------- CSV ----------
-  function exportCsv() {
-    var cols = ['Date (EAT)', 'Name', 'Phone', 'Category', 'Brand', 'Model', 'Age (years)', 'Grade', 'Offer KES', 'Decision', 'Note',
-      'Decided (EAT)', 'Reference', 'Credit status', 'Credit KES', 'Wants category', 'Wants model', 'Picked item', 'Picked model',
-      'Picked price KES', 'Balance KES', 'Listing URL', 'Session', 'Photos'];
-    var rows = visible().map(function (it) {
-      var i = it.item || {}, b = it.buy_intent || {}, s = it.selection || {};
-      var cred = Number(it.credit_amount != null ? it.credit_amount : it.offer_amount) || 0;
-      return [when(it.created_at), it.customer_name, it.customer_phone, cat(i.category), i.brand, i.model, i.age_years, i.grade,
-        it.offer_amount, (DECISIONS[it.decision] || DECISIONS.no_answer).label, it.decision_note, when(it.decision_at), it.reference,
-        creditWords(it.credit_status), it.credit_amount, cat(b.category), b.model, s.name, s.model, s.price,
-        s.price ? Math.max(0, Number(s.price) - cred) : '', s.url, it.session_ref, (it.photos || []).join(' ')];
-    });
-    var csv = [cols].concat(rows).map(function (r) {
-      return r.map(function (v) {
-        v = v == null ? '' : String(v);
-        if (/^[=+\-@\t\r]/.test(v) && !/^-?\d/.test(v)) v = "'" + v; // spreadsheet formula guard
-        return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-      }).join(',');
-    }).join('\r\n');
-    var blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'vision-plus-swaps-' + state.days + 'd-' + new Date().toISOString().slice(0, 10) + '.csv';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-  }
-
   // ---------- lightbox ----------
   var lb = { photos: [], i: 0, cap: '', back: null };
   function openLb(ref, i, from) {
@@ -339,7 +309,6 @@
     qt = setTimeout(function () { state.q = v.trim(); renderRows(); }, 120);
   });
   $('refresh').addEventListener('click', load);
-  $('export').addEventListener('click', exportCsv);
   $('rows').addEventListener('click', function (e) {
     var t = e.target.closest('.t-thumb'); if (!t) return;
     openLb(t.getAttribute('data-row'), Number(t.getAttribute('data-i')), t);
