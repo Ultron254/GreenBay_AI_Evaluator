@@ -164,6 +164,11 @@ class ValuationSession(Base):
     buy_intent_category = Column(String(60), nullable=True)
     buy_intent_model = Column(String(200), nullable=True)
     partner_offer = Column(Float, nullable=True)  # credit offered after partner rules
+    # Partner swap decision (v6.7, migration v670_partner_swap): the customer's
+    # answer to the figure on screen, when the partner's flow asks for one.
+    partner_customer_decision = Column(String(20), nullable=True)  # accepted | declined | disputed
+    partner_decision_at = Column(DateTime, nullable=True)
+    partner_decision_note = Column(Text, nullable=True)
 
     # Outcome ledger (v6.5, migration v650_outcomes). Which engine priced this
     # and what it knew at the time: base value and source, each price source's

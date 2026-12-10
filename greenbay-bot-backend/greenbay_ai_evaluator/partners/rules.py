@@ -64,14 +64,20 @@ def credit_offer(
     equals the engine's offer, never below the floor, and items at or over the
     nominal age get the nominal value.
     """
+    # Flow switch "always_show_offer": the customer always sees the engine's
+    # figure (after the floor and age rules) and can accept, dispute or
+    # decline it; review and high risk go to CX after the answer instead.
+    always = bool((cfg.flow or {}).get("always_show_offer"))
     try:
-        if risk_score is not None and float(risk_score) > cfg.credit.max_auto_risk_score:
+        if not always and risk_score is not None and float(risk_score) > cfg.credit.max_auto_risk_score:
             return None
     except (TypeError, ValueError):
         pass
     if is_nominal(cfg, age_years):
         return float(cfg.credit.nominal_value)
-    if (decision or "").strip().lower() not in OFFER_DECISIONS:
+    d = (decision or "").strip().lower()
+    # A hard reject (below the minimum condition) is never turned into a figure.
+    if d not in OFFER_DECISIONS and (not always or d == "reject"):
         return None
     try:
         offer = float(opening_offer or 0)

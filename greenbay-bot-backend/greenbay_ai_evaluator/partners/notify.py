@@ -34,7 +34,16 @@ _TITLES = {
     "needs_validation": "Check booked",
     "credit_issued": "Credit issued, call the customer",
     "credit_used": "Credit used",
+    "offer_shown": "Offer shown to a customer",
+    "declined": "Customer declined the offer, call them",
+    "disputed": "Customer disputed the value, call them",
+    "selection": "Customer picked a product",
 }
+
+# Events that also go to the market's CX team when the partner's flow has
+# "cx_alerts" on, and the one that also goes to the partner's sales team.
+CX_EVENTS = frozenset({"offer_shown", "accepted", "declined", "disputed", "selection"})
+SALES_EVENTS = frozenset({"selection"})
 
 _METHOD = {"technician": "Technician visit", "drop_greenbay": "Drop-off at a GreenBay shop",
            "drop_partner": "Drop-off at a partner shop"}
@@ -74,6 +83,13 @@ def _money(cur: str, n: Any) -> str:
         return ""
 
 
+def _cell(v: Any) -> str:
+    text = str(v)
+    if text.startswith(("https://", "http://")):
+        return f"<a href='{escape(text, quote=True)}' style='color:#075C2F'>Open link</a>"
+    return escape(text)
+
+
 def build(event: str, s: dict[str, Any]) -> tuple[str, str, str]:
     """(subject, text, html) for one event. Pure, so it is tested directly."""
     cfg = get_partner(s.get("partner"))
@@ -100,13 +116,41 @@ def build(event: str, s: dict[str, Any]) -> tuple[str, str, str]:
         rows += [("Voucher code", s.get("voucher_code") or ""), ("Used now", _money(cur, amount)),
                  ("Left", _money(cur, s.get("balance"))), ("Partner receipt", s.get("note") or "")]
         lead = f"{name} credit was used. It is now part of {name}'s settlement."
+    elif event in ("offer_shown", "declined", "disputed"):
+        amount = s.get("offered_amount")
+        rows += [("Credit figure shown", _money(cur, amount)), ("Decision", s.get("decision") or "Waiting"),
+                 ("Customer note", s.get("note") or "")]
+        who = s.get("customer_name") or "A customer"
+        lead = {"offer_shown": f"{who} was shown a {name} swap figure.",
+                "declined": f"{who} declined the {name} swap figure. Call them.",
+                "disputed": f"{who} disputed the {name} swap figure. Call them to talk it through."}[event]
+    elif event == "selection":
+        amount = s.get("agreed_amount") or s.get("offered_amount")
+        p = s.get("selection") or {}
+        rows += [("Tentative credit", f"{_money(cur, amount)} (pending our check)"),
+                 ("Picked product", p.get("name") or ""), ("Model number", p.get("model") or ""),
+                 ("Price", _money(p.get("currency") or cur, p.get("price")) if p.get("price") is not None else ""),
+                 ("Dimensions", p.get("dimensions") or ""), ("Specs", p.get("specs_text") or ""),
+                 ("Listing", p.get("url") or ""), ("Product image", p.get("image") or "")]
+        lead = (f"{s.get('customer_name') or 'A customer'} picked a product from {name} for their swap. "
+                "The credit is pending GreenBay's check.")
     else:
         raise ValueError(f"unknown event {event}")
+    if s.get("age_years") is not None:
+        rows.append(("Age", f"{s['age_years']} years"))
+    if s.get("grade"):
+        rows.append(("Grade", str(s["grade"])))
+    if event == "accepted" and s.get("note"):
+        rows.append(("Customer note", s["note"]))
     rows += [("Customer", f"{s.get('customer_name') or ''} {s.get('customer_phone') or ''}".strip()),
              ("Came from", " ".join(p for p in (s.get("source"), f"({s['qr_code']})" if s.get("qr_code") else "") if p)),
              ("Wants to buy", s.get("buy_intent") or "Not said")]
     if s.get("actor"):
         rows.append(("Recorded by", s["actor"]))
+    photos = [u for u in (s.get("photos") or []) if u]
+    rows += [(f"Photo {i + 1}", u) for i, u in enumerate(photos)]
+    if s.get("photos_note"):
+        rows.append(("Photos", s["photos_note"]))
     rows = [(k, v) for k, v in rows if v]
 
     subject = f"[{name} swap] {_TITLES[event]}: {item}, {_money(cur, amount)} ({s.get('reference')})"
@@ -120,7 +164,7 @@ def build(event: str, s: dict[str, Any]) -> tuple[str, str, str]:
         "<table style='border-collapse:collapse;width:100%;font-size:14px'>"
         + "".join(
             f"<tr><td style='padding:6px 12px 6px 0;color:#5B625E;border-bottom:1px solid #E3DCCD;width:150px'>{escape(k)}</td>"
-            f"<td style='padding:6px 0;border-bottom:1px solid #E3DCCD'><b>{escape(str(v))}</b></td></tr>"
+            f"<td style='padding:6px 0;border-bottom:1px solid #E3DCCD'><b>{_cell(v)}</b></td></tr>"
             for k, v in rows
         )
         + "</table>"
@@ -134,7 +178,32 @@ def recipients(event: str, partner: str | None) -> list[str]:
     cfg = get_partner(partner)
     if cfg is None or event not in NOTIFY_EVENTS:
         return []
-    return [r for r in (cfg.notify.get(event) or []) if "@" in r]
+    out = [r for r in (cfg.notify.get(event) or []) if "@" in r]
+    flow = cfg.flow or {}
+    if flow.get("cx_alerts") and event in CX_EVENTS:
+        out += cx_emails(cfg)
+    if event in SALES_EVENTS:
+        out += [str(r) for r in (flow.get("sales_emails") or []) if "@" in str(r)]
+    seen: set[str] = set()
+    uniq: list[str] = []
+    for r in out:
+        if r.lower() not in seen:
+            seen.add(r.lower())
+            uniq.append(r)
+    return uniq
+
+
+def cx_emails(cfg) -> list[str]:
+    """The CX team for the partner's market (CX_TEAM_EMAILS_KE for Kenya)."""
+    try:
+        from app.config import get_settings
+
+        market = (cfg.countries[0] if cfg.countries else "KE").lower()
+        raw = getattr(get_settings(), f"cx_team_emails_{market}", "") or ""
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"CX email list unavailable: {e}")
+        return []
+    return [p.strip() for p in raw.split(",") if "@" in p]
 
 
 def _send(event: str, s: dict[str, Any]) -> None:

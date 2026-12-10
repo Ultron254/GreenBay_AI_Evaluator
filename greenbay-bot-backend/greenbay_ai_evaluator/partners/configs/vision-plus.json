@@ -110,7 +110,39 @@
       "allanmatano@greenbay.market",
       "alex@greenbay.market",
       "info@greenbay.market"
+    ],
+    "offer_shown": [
+      "allanmatano@greenbay.market",
+      "alex@greenbay.market",
+      "info@greenbay.market"
+    ],
+    "declined": [
+      "allanmatano@greenbay.market",
+      "alex@greenbay.market",
+      "info@greenbay.market"
+    ],
+    "disputed": [
+      "allanmatano@greenbay.market",
+      "alex@greenbay.market",
+      "info@greenbay.market"
+    ],
+    "selection": [
+      "allanmatano@greenbay.market",
+      "alex@greenbay.market",
+      "info@greenbay.market"
     ]
+  },
+  "flow": {
+    "always_show_offer": true,
+    "min_photos": 3,
+    "photo_retry_once": true,
+    "decision_buttons": true,
+    "cx_alerts": true,
+    "shop_path": "/vision-plus/shop",
+    "sales_emails": [
+      "sales@kil.africa"
+    ],
+    "portal_code_sha256": "ec2230e8b337ce7f9e8105720f13d5ddb3e1560370a4822ee2af05853e2b1997"
   },
   "theme": {
     "fonts_url": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Serif:ital@1&display=swap",

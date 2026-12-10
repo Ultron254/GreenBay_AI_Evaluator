@@ -177,7 +177,269 @@
         return [cfg.name, a.model || '', cat].filter(Boolean).join(' ');
     }
 
+    /* ---------------- swap flow (flags in cfg.flow) ---------------- */
+    const flow = cfg.flow || {};
+    const apiBase = (typeof API_BASE === 'string' ? API_BASE : '');
+    const shopUrl = (ref) => `${flow.shop_path || '/'}?ref=${encodeURIComponent(ref || '')}`;
+
+    function decisionCard(data, extra) {
+        const amount = Number(extra && extra.offer) || Number(data.opening_offer) || 0;
+        const cur = (extra && extra.currency) || data.currency_code || cfg.currency || 'KES';
+        return `
+        <div class="p-offer" id="pDecision">
+            <div class="p-offer-head">
+                <img src="${esc(theme.logo_on_dark || theme.logo || '')}" alt="${esc(theme.logo_alt || cfg.name)}">
+                <span>${esc(copy.offer_header || 'Your credit offer')}</span>
+            </div>
+            <div class="p-offer-body">
+                <p class="p-offer-label">${esc(copy.card_label || 'Credit')}</p>
+                <p class="p-offer-amount"><small>${esc(cur)}</small><span data-countup="${amount}">${money(amount)}</span></p>
+                <p class="p-offer-item">${esc(itemLine())}</p>
+                <p class="p-offer-note">${esc(copy.offer_note || '')}</p>
+                <div class="p-offer-actions p-decide">
+                    <button type="button" class="p-btn p-btn--ink" onclick="acceptOffer(${amount})">Accept</button>
+                    <button type="button" class="p-btn p-btn--line" data-decide="disputed">Dispute the value</button>
+                    <button type="button" class="p-btn p-btn--line" data-decide="declined">Decline</button>
+                </div>
+                <form class="p-note" hidden>
+                    <label class="form-label" for="pDecisionNote"></label>
+                    <textarea id="pDecisionNote" class="form-input" rows="3" maxlength="1000"
+                        placeholder="Optional"></textarea>
+                    <p class="p-note-err" role="alert" hidden>That did not go through. Please try again.</p>
+                    <div class="p-offer-actions">
+                        <button type="submit" class="p-btn p-btn--ink">Send</button>
+                        <button type="button" class="p-btn p-btn--line" data-back>Back</button>
+                    </div>
+                </form>
+            </div>
+            ${gbFoot}
+        </div>`;
+    }
+
+    function wireDecision() {
+        const card = document.getElementById('pDecision');
+        if (!card) return;
+        const form = card.querySelector('.p-note');
+        const actions = card.querySelector('.p-decide');
+        const label = form.querySelector('label');
+        const err = form.querySelector('.p-note-err');
+        let chosen = null;
+        card.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-decide]');
+            if (b) {
+                chosen = b.dataset.decide;
+                label.textContent = chosen === 'disputed'
+                    ? 'What figure did you have in mind, and why? (optional)'
+                    : 'Anything you would like us to know? (optional)';
+                actions.hidden = true;
+                form.hidden = false;
+                form.querySelector('textarea').focus();
+                return;
+            }
+            if (e.target.closest('[data-back]')) { form.hidden = true; actions.hidden = false; err.hidden = true; }
+        });
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            err.hidden = true;
+            const btn = form.querySelector('button[type="submit"]');
+            btn.disabled = true;
+            const note = form.querySelector('textarea').value.slice(0, 1000);
+            try {
+                const r = await fetch(`${apiBase}/tradein/partners/${encodeURIComponent(cfg.slug)}/decision`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ session_id: state.sessionId, decision: chosen, note }),
+                });
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            } catch (ex) {
+                btn.disabled = false;
+                err.hidden = false;
+                return;
+            }
+            state.negotiation.status = chosen;
+            if (typeof saveState === 'function') saveState();
+            const phone = state.answers.sellerPhone || 'the number you gave';
+            card.querySelector('.p-offer-body').innerHTML = `
+                <h3>Thanks, we have your answer.</h3>
+                <p>Our CX team will call you on ${esc(phone)} ${chosen === 'disputed' ? 'to talk through the value' : 'shortly'}.</p>
+                <div class="p-offer-actions">
+                    <button type="button" class="p-btn p-btn--line" onclick="startNewEvaluation()">Value another appliance</button>
+                </div>`;
+            if (typeof addChatMessage === 'function') addChatMessage('bot', 'Thanks. Our CX team will call you.');
+        });
+    }
+
+    function swapAcceptedCard(extra) {
+        const ref = (extra && extra.reference) || '';
+        const amount = Number(extra && extra.amount) || 0;
+        const cur = (state.evaluation && state.evaluation.currency_code) || cfg.currency || 'KES';
+        return `
+        <div class="p-offer p-done">
+            <div class="p-offer-head">
+                <img src="${esc(theme.logo_on_dark || theme.logo || '')}" alt="${esc(theme.logo_alt || cfg.name)}">
+                <span>Your offer is accepted</span>
+            </div>
+            <div class="p-offer-body">
+                <div class="p-congrats" role="status">Congratulations. Your offer is accepted.</div>
+                <p class="p-offer-label">${esc(copy.card_label || 'Credit')}</p>
+                <p class="p-offer-amount"><small>${esc(cur)}</small><span>${money(amount)}</span></p>
+                <p class="p-pending">Pending our check</p>
+                <p>Before your credit is ready, GreenBay does a technical and physical check of your item.
+                For fridges, washing machines and TVs of 50 inches and up, a technician visits you.
+                Other items are dropped off at a GreenBay shop. Our CX team will call you to book it.</p>
+                ${ref ? `<p class="p-offer-label">${esc(copy.accepted_ref_label || 'Your reference')}</p>
+                <div class="p-done-ref">${esc(ref)}</div>` : ''}
+                <div class="p-offer-actions">
+                    ${ref ? `<a class="p-btn p-btn--ink" href="${esc(shopUrl(ref))}">Pick what you want from ${esc(cfg.name)}</a>` : ''}
+                    <button type="button" class="p-btn p-btn--line" onclick="startNewEvaluation()">Value another appliance</button>
+                </div>
+            </div>
+            ${gbFoot}
+        </div>`;
+    }
+
+    async function returnFromShop() {
+        const q = new URLSearchParams(location.search);
+        const ref = (q.get('ref') || '').trim();
+        if (!ref || q.get('picked') !== '1' || !flow.shop_path) return;
+        let s;
+        try {
+            const r = await fetch(`${apiBase}/tradein/partners/${encodeURIComponent(cfg.slug)}/swap/${encodeURIComponent(ref)}`);
+            if (!r.ok) return;
+            s = await r.json();
+        } catch (_) { return; }
+        const sel = s.selection;
+        const cur = s.currency || cfg.currency || 'KES';
+        const credit = Number(s.credit_amount) || 0;
+        const price = sel ? Number(sel.price) || 0 : 0;
+        const pay = Math.max(0, price - credit);
+        const panel = document.createElement('section');
+        panel.className = 'p-return';
+        panel.setAttribute('aria-label', 'Your swap');
+        panel.innerHTML = `<div class="p-return-in">
+            <p class="p-offer-label">Your swap, ref ${esc(s.reference)}</p>
+            ${sel ? `<div class="p-pick">
+                ${sel.image ? `<img src="${esc(sel.image)}" alt="" loading="lazy">` : ''}
+                <div><h3>${esc(sel.name || '')}</h3>
+                ${sel.model ? `<p class="p-pick-model">Model ${esc(sel.model)}</p>` : ''}
+                ${sel.price != null ? `<p class="p-pick-price">${esc(cur)} ${money(price)}</p>` : ''}</div>
+            </div>` : '<p>You have not picked a product yet.</p>'}
+            <p><strong>Your credit: ${esc(cur)} ${money(credit)}</strong>, ready after our check.</p>
+            ${sel && sel.price != null ? `<p>You would pay about <strong>${esc(cur)} ${money(pay)}</strong>.</p>` : ''}
+            <p class="p-pending">What happens next: our CX team calls you to book the check of your old item.
+            Once it passes, your credit is issued and ${esc(cfg.name)} gets your pick ready.</p>
+            <div class="p-offer-actions">
+                <a class="p-btn p-btn--line" href="${esc(shopUrl(s.reference))}">${sel ? 'Change the item' : 'Pick what you want'}</a>
+            </div></div>`;
+        const main = document.querySelector('main');
+        if (main) main.prepend(panel);
+        panel.scrollIntoView({ block: 'start' });
+    }
+
+    /* Photo check (flow.min_photos): a quick look at each photo in the
+       browser. A dark, blurry or blank photo gets a friendly retake note.
+       It stops "Next" once at most; after that the customer continues. */
+    const photoQc = { warned: false, retries: 0, lastBad: 0 };
+
+    function scorePhoto(dataUrl) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+                try {
+                    const w = 160, h = Math.max(1, Math.round(img.height * 160 / img.width));
+                    const c = document.createElement('canvas');
+                    c.width = w; c.height = h;
+                    const ctx = c.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const d = ctx.getImageData(0, 0, w, h).data;
+                    const g = new Float32Array(w * h);
+                    let sum = 0;
+                    for (let i = 0; i < w * h; i++) { g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; sum += g[i]; }
+                    const mean = sum / (w * h);
+                    let v = 0;
+                    for (let i = 0; i < w * h; i++) v += (g[i] - mean) * (g[i] - mean);
+                    const sd = Math.sqrt(v / (w * h));
+                    let lap = 0, lapSq = 0, n = 0;
+                    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+                        const i = y * w + x;
+                        const l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w];
+                        lap += l; lapSq += l * l; n++;
+                    }
+                    const lapVar = n ? lapSq / n - (lap / n) * (lap / n) : 0;
+                    let reason = null;
+                    if (mean < 40) reason = 'looks too dark';
+                    else if (sd < 10) reason = 'does not show the item clearly';
+                    else if (lapVar < 20) reason = 'looks blurry';
+                    resolve(reason);
+                } catch (_) { resolve(null); }
+            };
+            img.onerror = () => resolve(null);
+            img.src = dataUrl;
+        });
+    }
+
+    function photoNote() {
+        const grid = document.getElementById('photoGrid');
+        if (!grid) return null;
+        let el = document.getElementById('pPhotoQc');
+        if (!el) {
+            el = document.createElement('p');
+            el.id = 'pPhotoQc';
+            el.className = 'p-note-err';
+            el.setAttribute('role', 'status');
+            grid.insertAdjacentElement('afterend', el);
+        }
+        return el;
+    }
+
+    function paintPhotoQc() {
+        const photos = (state.answers && state.answers.photos) || [];
+        const bad = photos.map((p, i) => ({ p, i })).filter(x => x.p.qc);
+        if (bad.length < photoQc.lastBad) photoQc.retries += 1;  // a bad photo was taken out
+        photoQc.lastBad = bad.length;
+        const el = photoNote();
+        if (!el) return;
+        if (!bad.length) { el.hidden = true; el.textContent = ''; return; }
+        el.hidden = false;
+        el.textContent = bad.map(x => `Photo ${x.i + 1} ${x.p.qc}.`).join(' ')
+            + ' Please remove it and take it again in good light.'
+            + (photoQc.warned || photoQc.retries ? ' You can also continue as it is.' : '');
+    }
+
+    function initPhotoQc() {
+        if (!flow.min_photos || typeof window.renderPhotoGrid !== 'function') return;
+        const origRender = window.renderPhotoGrid;
+        window.renderPhotoGrid = function () {
+            const out = origRender.apply(this, arguments);
+            const photos = (state.answers && state.answers.photos) || [];
+            photos.forEach(p => {
+                if (p.qcDone || !p.dataUrl) return;
+                p.qcDone = true;
+                scorePhoto(p.dataUrl).then(reason => { p.qc = reason; paintPhotoQc(); });
+            });
+            paintPhotoQc();
+            return out;
+        };
+        if (typeof window.nextStep === 'function') {
+            const origNext = window.nextStep;
+            window.nextStep = function () {
+                const photos = (state.answers && state.answers.photos) || [];
+                const bad = photos.filter(p => p.qc).length;
+                // Stop once, only when the photos are mostly poor; never block twice.
+                if (state.currentStep === 2 && bad && !photoQc.warned && !photoQc.retries
+                    && bad * 2 >= photos.length) {
+                    photoQc.warned = true;
+                    paintPhotoQc();
+                    const el = document.getElementById('pPhotoQc');
+                    if (el) el.scrollIntoView({ block: 'center' });
+                    return;
+                }
+                return origNext.apply(this, arguments);
+            };
+        }
+    }
+
     function offerCard(data, extra) {
+        if (flow.decision_buttons) return decisionCard(data, extra);
         const amount = Number(extra && extra.offer) || Number(data.opening_offer) || 0;
         const cur = (extra && extra.currency) || data.currency_code || cfg.currency || 'KES';
         const label = fill(copy.accept_cta || 'Accept {amount}', { amount: `${cur} ${money(amount)}` });
@@ -262,6 +524,7 @@
         render(kind, data, extra) {
             if (kind === 'offer') {
                 const ok = show(offerCard(data || {}, extra || {}));
+                if (ok && flow.decision_buttons) wireDecision();
                 if (ok && typeof addChatMessage === 'function') {
                     addChatMessage('bot', `Here is your offer: ${esc((extra && extra.currency) || 'KES')} ${money(extra && extra.offer)} in ${esc(cfg.name)} credit. It is ready to spend once our team has checked the item.`);
                 }
@@ -275,7 +538,7 @@
                 return ok;
             }
             if (kind === 'accepted') {
-                const ok = show(acceptedCard(extra || {}));
+                const ok = show(flow.shop_path ? swapAcceptedCard(extra || {}) : acceptedCard(extra || {}));
                 if (ok && typeof addChatMessage === 'function' && extra && extra.reference) {
                     addChatMessage('bot', `Done. Your reference is <strong>${esc(extra.reference)}</strong>. Our team will call you to arrange the check.`);
                 }
@@ -292,6 +555,8 @@
         buyIntentBlock();
         relabelSteps();
         initMotion();
+        returnFromShop();
+        initPhotoQc();
         if (window.lucide) lucide.createIcons();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

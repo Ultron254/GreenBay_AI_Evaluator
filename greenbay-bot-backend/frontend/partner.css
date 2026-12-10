@@ -365,3 +365,25 @@
 .partner-page .section-label::before { height: 1px; width: 28px; border-radius: 0; background: currentColor; }
 .partner-page .wizard-panel::before,
 .partner-page .offer-card::before { height: 3px; }
+
+/* ---------- swap flow (cfg.flow: decision buttons, accepted, return from shop) ---------- */
+.p-note { display: grid; gap: 10px; margin-top: 4px; }
+.p-note[hidden], .p-decide[hidden], .p-note-err[hidden] { display: none; }
+.p-note textarea { width: 100%; min-height: 84px; resize: vertical; font: inherit; box-sizing: border-box; }
+.p-note-err { color: #A4262C; font-size: 14px; margin: 0; }
+.p-congrats {
+    background: var(--p-cosign-soft, #E3EFE6); color: var(--p-cosign, #0B6E40);
+    border-radius: 8px; padding: 12px 14px; font-weight: 600; margin-bottom: 12px;
+}
+.p-pending { color: var(--p-muted, #55506A); font-size: 14px; margin: 4px 0 12px; }
+.p-return { padding: 20px 16px 4px; }
+.p-return-in {
+    max-width: 720px; margin: 0 auto; background: #fff; color: var(--p-ink, #1A1330);
+    border: 1px solid var(--p-line, #D9D4E8); border-radius: 10px; padding: 18px 16px;
+}
+.p-pick { display: flex; gap: 14px; align-items: center; margin: 8px 0 12px; }
+.p-pick img { width: 96px; height: 96px; object-fit: contain; flex: none; border-radius: 8px; background: var(--p-paper, #F6F5FA); }
+.p-pick h3 { margin: 0 0 4px; font-size: 18px; }
+.p-pick-model, .p-pick-price { margin: 0; font-size: 14px; }
+.p-pick-price { font-weight: 600; }
+@media (min-width: 768px) { .p-return { padding: 28px 24px 8px; } .p-return-in { padding: 24px; } }

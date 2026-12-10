@@ -149,6 +149,16 @@ def after_evaluation(db: Session, rp: ResolvedPartner | None, vs) -> dict | None
                                      amount=offer)
     except Exception as e:  # noqa: BLE001, never fail the customer's evaluation
         logger.error(f"partner {cfg.slug}: ledger bookkeeping failed for {str(vs.id)[:8]}: {e}")
+        credit = None
+    if offer is not None and (cfg.flow or {}).get("cx_alerts"):
+        try:
+            from greenbay_ai_evaluator.partners import swap
+
+            credit = ledger.for_session(db, vs.id)
+            if credit is not None:
+                swap.send("offer_shown", credit, vs)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"partner {cfg.slug}: offer_shown alert failed: {e}")
     return {
         "slug": cfg.slug,
         "credit_offer": offer,
@@ -175,6 +185,10 @@ def on_accept(db: Session, vs, accepted_amount: float | None):
         raise HTTPException(409, f"This trade-in is already {credit.status.replace('_', ' ')}.")
     newly = credit.status == ledger.OFFERED
     ledger.accept(db, credit, amount=amount)
+    if (cfg.flow or {}).get("decision_buttons") and newly:
+        from greenbay_ai_evaluator.partners.swap import record_decision
+
+        record_decision(vs, "accepted")
     return amount, credit.reference, credit, newly
 
 

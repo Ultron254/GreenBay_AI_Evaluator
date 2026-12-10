@@ -408,6 +408,8 @@ def create_app() -> FastAPI:
     app.include_router(partner_admin_router, prefix="/tradein", tags=["Partner Trade-In (ops)"])
     app.include_router(partner_portal_router, prefix="/tradein", tags=["Partner Trade-In (portal)"])
     app.include_router(partner_api_router, prefix="/tradein", tags=["Partner Trade-In"])
+    from greenbay_ai_evaluator.partners.swap import swap_router as partner_swap_router
+    app.include_router(partner_swap_router, prefix="/tradein", tags=["Partner Trade-In (swap)"])
     app.include_router(partner_page_router, tags=["Partner Trade-In"])
     register_partner_pages(app)
     # Listing requests ("List it on GreenBay at my price"): the customer's

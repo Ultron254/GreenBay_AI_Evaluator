@@ -30,7 +30,8 @@ CONFIG_DIR = Path(__file__).resolve().parent / "configs"
 SLUG_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}$")
 CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]{1,23}$")
 
-NOTIFY_EVENTS = ("accepted", "needs_validation", "credit_issued", "credit_used")
+NOTIFY_EVENTS = ("accepted", "needs_validation", "credit_issued", "credit_used",
+                 "offer_shown", "declined", "disputed", "selection")
 
 # Path segments the partner routes use themselves (/tradein/partners/admin/...)
 # or that the site already serves (/app, /q, ...): never a partner slug.
@@ -101,6 +102,10 @@ class PartnerConfig(BaseModel):
     placements: list[Placement] = Field(default_factory=list)
     shops: list[Shop] = Field(default_factory=list)
     notify: dict[str, list[str]] = Field(default_factory=dict)
+    # Swap flow switches (Vision Plus). Empty means today's behaviour.
+    # always_show_offer, min_photos, decision_buttons, cx_alerts, shop_path,
+    # sales_emails (private), portal_code_sha256 (private, a hash of the team link code).
+    flow: dict[str, Any] = Field(default_factory=dict)
     # Look and copy for the branded front end (stage 2). Free-form on purpose:
     # the page reads it, the server only passes it through.
     theme: dict[str, Any] = Field(default_factory=dict)
@@ -202,4 +207,15 @@ def public_config(cfg: PartnerConfig) -> dict[str, Any]:
         },
         "theme": cfg.theme,
         "copy": cfg.copy_text,
+        "flow": {k: v for k, v in (cfg.flow or {}).items() if k not in _PRIVATE_FLOW_KEYS},
     }
+
+
+_PRIVATE_FLOW_KEYS = frozenset({"sales_emails", "portal_code", "portal_code_sha256"})
+
+
+def flow(cfg: PartnerConfig | None, key: str, default: Any = None) -> Any:
+    """One flow switch, or default when the partner has none."""
+    if cfg is None:
+        return default
+    return (cfg.flow or {}).get(key, default)

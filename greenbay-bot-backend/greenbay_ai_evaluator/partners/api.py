@@ -60,7 +60,36 @@ def register_partner_pages(app) -> None:
         serve, redirect = _make(cfg.slug)
         app.add_api_route(path, serve, methods=["GET"], include_in_schema=False)
         app.add_api_route(path + "/", redirect, methods=["GET"], include_in_schema=False)
+        if (cfg.flow or {}).get("portal_code_sha256"):
+            app.add_api_route(path + "/team/{code}", _team_page(cfg.slug), methods=["GET"],
+                              include_in_schema=False)
         logger.info(f"Partner page {cfg.name} at {path}")
+
+
+_TEAM_HEADERS = {**_NO_CACHE, "X-Robots-Tag": "noindex, nofollow"}
+_TEAM_PLACEHOLDER = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Swap pipeline</title></head><body style="font-family:system-ui,sans-serif;margin:32px 16px">
+<h1 style="font-size:20px">Swap pipeline</h1><p>The team page is being set up. Please check back shortly.</p>
+</body></html>"""
+
+
+def _team_page(slug: str):
+    """The partner team's pipeline page, behind the portal code in its config."""
+    async def _serve(code: str):
+        from greenbay_ai_evaluator.partners.swap import check_portal_code
+
+        if not check_portal_code(get_partner(slug), code):
+            raise HTTPException(404, "Not found")
+        f = pages.FRONTEND_DIR / "partner-team.html" if hasattr(pages, "FRONTEND_DIR") else None
+        if f is None:
+            from pathlib import Path
+
+            f = Path(__file__).resolve().parents[2] / "frontend" / "partner-team.html"
+        html = f.read_text(encoding="utf-8") if f.is_file() else _TEAM_PLACEHOLDER
+        return HTMLResponse(html, headers=_TEAM_HEADERS)
+
+    return _serve
 
 
 def path_for(slug: str) -> str:

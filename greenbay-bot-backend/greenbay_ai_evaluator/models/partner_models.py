@@ -127,3 +127,25 @@ class PartnerFunnelEvent(Base):
     credit_id = Column(String(36), nullable=True)
     amount = Column(Float, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class PartnerSelection(Base):
+    """The product a swap customer picked in the partner's shop (latest wins
+    in the API; earlier rows stay as history)."""
+
+    __tablename__ = "partner_selections"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    partner_id = Column(String(40), nullable=False, index=True)
+    valuation_session_id = Column(String(36), nullable=True, index=True)
+    reference = Column(String(40), nullable=False, index=True)
+    product_id = Column(String(120), nullable=True)
+    product_name = Column(String(300), nullable=True)
+    product_model = Column(String(160), nullable=True)
+    price = Column(Float, nullable=True)
+    currency = Column(String(8), nullable=True)
+    product_url = Column(Text, nullable=True)
+    image_url = Column(Text, nullable=True)
+    specs = Column(Text, nullable=True)  # JSON
+    dimensions = Column(String(200), nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)

@@ -186,7 +186,9 @@ class TestTablesAndMigration:
         parents = set().union(*revisions.values())
         # v660_listing_digest (the weekly listing check-in email's once-a-week
         # record, 30 Nov 2026) chains from v650_outcomes and is now the head.
-        assert set(revisions) - parents == {"v660_listing_digest"}
+        # v670_partner_swap (Vision Plus swap decision and shop pick, 10 Dec 2026)
+        # chains from v660_listing_digest and is now the head.
+        assert set(revisions) - parents == {"v670_partner_swap"}
 
     def test_adds_columns_and_tables_and_is_idempotent(self):
         pytest.importorskip("alembic")

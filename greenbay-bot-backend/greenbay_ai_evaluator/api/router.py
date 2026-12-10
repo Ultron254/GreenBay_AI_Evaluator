@@ -3856,7 +3856,12 @@ def accept_offer(
     if partner_credit is not None and partner_newly:
         try:
             from greenbay_ai_evaluator.partners.notify import notify as partner_notify
-            partner_notify("accepted", partner_credit)
+            from greenbay_ai_evaluator.partners.config import get_partner as _gp
+            if (_gp(partner_credit.partner_id) and (_gp(partner_credit.partner_id).flow or {}).get("cx_alerts")):
+                from greenbay_ai_evaluator.partners import swap as partner_swap
+                partner_swap.send("accepted", partner_credit, vs, decision="accepted")
+            else:
+                partner_notify("accepted", partner_credit)
         except Exception as e:
             logger.warning(f"Partner accept email failed: {e}")
 

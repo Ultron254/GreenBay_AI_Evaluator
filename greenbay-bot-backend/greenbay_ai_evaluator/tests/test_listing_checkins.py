@@ -392,7 +392,7 @@ class TestMigration:
             revs.update(re.findall(r"^revision(?:: str)? = ['\"]([^'\"]+)['\"]", src, re.M))
             for line in re.findall(r"^down_revision[^=]*= (.+)$", src, re.M):
                 downs.update(re.findall(r"['\"]([^'\"]+)['\"]", line))
-        assert revs - downs == {"v660_listing_digest"}
+        assert revs - downs == {"v670_partner_swap"}  # chains from v660 (10 Dec 2026)
 
     def test_it_creates_the_table_matching_the_model_and_is_idempotent(self):
         pytest.importorskip("alembic")

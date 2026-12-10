@@ -1,0 +1,209 @@
+"""Vision Plus swap flow (cfg.flow): always show a figure, record the
+customer's decision, the shop selection, the team pipeline. Mika (no flow
+block) must behave exactly as before.
+"""
+
+from __future__ import annotations
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import greenbay_ai_evaluator.api.router as router
+from greenbay_ai_evaluator.models.evaluator_models import ValuationSession
+from greenbay_ai_evaluator.models.partner_models import PartnerCredit, PartnerSelection
+from greenbay_ai_evaluator.partners import ledger, notify, rules
+from greenbay_ai_evaluator.partners.config import get_partner, public_config
+from greenbay_ai_evaluator.tests.test_markets import calls, db  # noqa: F401 (fixtures)
+from greenbay_ai_evaluator.tests.test_partners import _req, kenya, sent_emails  # noqa: F401
+
+MIKA = get_partner("mika")
+VPLUS = get_partner("vision-plus")
+
+
+@pytest.fixture(autouse=True)
+def team_code(monkeypatch):
+    """The real code is private; tests use their own and its hash."""
+    import hashlib
+
+    monkeypatch.setitem(get_partner("vision-plus").flow, "portal_code_sha256",
+                        hashlib.sha256(b"team-test-1").hexdigest())
+
+
+@pytest.fixture(autouse=True)
+def inline(monkeypatch):
+    import threading
+
+    class _Inline:
+        def __init__(self, target=None, daemon=None, **k):
+            self._t = target
+
+        def start(self):
+            if self._t:
+                self._t()
+
+    monkeypatch.setattr(threading, "Thread", _Inline)
+
+
+@pytest.fixture
+def client(db):  # noqa: F811
+    from app.database.db import get_db
+    from greenbay_ai_evaluator.partners.swap import swap_router
+
+    app = FastAPI()
+    app.include_router(swap_router, prefix="/tradein")
+    app.dependency_overrides[get_db] = lambda: db
+    return TestClient(app)
+
+
+def _vp(**kw):
+    return _req(brand="Vision Plus", category="refrigerator", model="VPF250", partner={"slug": "vision-plus"}, **kw)
+
+
+# ---------------------------------------------------------------------------
+# config and rules
+# ---------------------------------------------------------------------------
+def test_flow_flags_are_vision_plus_only_and_private_keys_stay_private():
+    assert VPLUS.flow["always_show_offer"] is True and VPLUS.flow["min_photos"] == 3
+    assert MIKA.flow == {}
+    pub = public_config(VPLUS)["flow"]
+    assert "portal_code_sha256" not in pub and "portal_code" not in pub and "sales_emails" not in pub
+    assert pub["shop_path"] == "/vision-plus/shop"
+    assert public_config(MIKA)["flow"] == {}
+    for ev in ("offer_shown", "declined", "disputed", "selection"):
+        assert VPLUS.notify[ev]
+
+
+def test_review_still_gets_a_figure_with_the_flag_and_not_without():
+    kw = dict(decision="review", opening_offer=None, age_years=3, risk_score=90)
+    assert rules.credit_offer(MIKA, **kw) is None
+    assert rules.credit_offer(VPLUS, **kw) == VPLUS.credit.floor
+    assert rules.credit_offer(VPLUS, decision="review", opening_offer=7000, age_years=3, risk_score=None) == 7000
+    assert rules.credit_offer(VPLUS, decision="review", opening_offer=7000, age_years=13, risk_score=None) == 500
+    assert rules.credit_offer(VPLUS, decision="reject", opening_offer=7000, age_years=3, risk_score=None) is None
+    assert rules.credit_offer(VPLUS, decision="redirect_to_agents", opening_offer=0, age_years=3, risk_score=None) == 500
+
+
+def test_recipients_add_cx_for_vision_plus_and_sales_for_selection(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "cx_team_emails_ke", "cx1@greenbay.market, cx2@greenbay.market")
+    shown = notify.recipients("offer_shown", "vision-plus")
+    assert "cx1@greenbay.market" in shown and "alex@greenbay.market" in shown
+    assert "sales@kil.africa" not in shown
+    assert "sales@kil.africa" in notify.recipients("selection", "vision-plus")
+    assert "cx1@greenbay.market" not in notify.recipients("accepted", "mika")
+
+
+# ---------------------------------------------------------------------------
+# evaluate, decide, accept
+# ---------------------------------------------------------------------------
+def test_review_on_vision_plus_shows_an_offer_and_emails_cx(db, kenya, sent_emails):  # noqa: F811
+    out = router.evaluate_trade_in(_vp(), db)
+    assert out.partner and isinstance(out.partner["credit_offer"], float)
+    subjects = [s for s, *_ in sent_emails]
+    assert any("Offer shown" in s for s in subjects)
+
+
+def test_mika_review_unchanged(db, kenya, sent_emails):  # noqa: F811
+    out = router.evaluate_trade_in(_req(partner={"slug": "mika"}), db)
+    # No offer_shown email, no decision recorded, accept still works as before.
+    assert not sent_emails
+    vs = db.query(ValuationSession).filter(ValuationSession.id == out.session_id).one()
+    assert vs.partner_customer_decision is None
+    if out.partner["credit_offer"] is not None:
+        router.accept_offer(out.session_id, {"accepted_amount": out.partner["credit_offer"]}, db)
+        assert vs.partner_customer_decision is None
+        assert all("sales@kil.africa" not in m[3] for m in sent_emails)
+
+
+def test_decline_and_dispute_are_recorded_with_note(db, kenya, client, sent_emails):  # noqa: F811
+    out = router.evaluate_trade_in(_vp(), db)
+    r = client.post("/tradein/partners/vision-plus/decision",
+                    json={"session_id": out.session_id, "decision": "disputed", "note": "I expected 9000"})
+    assert r.status_code == 200 and r.json()["decision"] == "disputed"
+    vs = db.query(ValuationSession).filter(ValuationSession.id == out.session_id).one()
+    assert vs.partner_customer_decision == "disputed" and vs.partner_decision_note == "I expected 9000"
+    assert vs.partner_decision_at is not None
+    mail = [m for m in sent_emails if "disputed" in m[0]]
+    assert mail and "I expected 9000" in mail[0][1]
+    assert client.post("/tradein/partners/vision-plus/decision",
+                       json={"session_id": out.session_id, "decision": "maybe"}).status_code == 422
+    assert client.post("/tradein/partners/mika/decision",
+                       json={"session_id": out.session_id, "decision": "declined"}).status_code == 404
+
+
+def test_accept_records_decision_and_creates_pending_credit(db, kenya, client):  # noqa: F811
+    out = router.evaluate_trade_in(_vp(), db)
+    res = router.accept_offer(out.session_id, {"accepted_amount": out.partner["credit_offer"]}, db)
+    credit = db.query(PartnerCredit).one()
+    assert credit.status == ledger.ACCEPTED and res.reference == credit.reference
+    assert credit.reference.startswith("VP")
+    vs = db.query(ValuationSession).filter(ValuationSession.id == out.session_id).one()
+    assert vs.partner_customer_decision == "accepted"
+    r = client.get(f"/tradein/partners/vision-plus/swap/{credit.reference}")
+    body = r.json()
+    assert body["decision"] == "accepted" and body["credit_status"] == "accepted"
+    assert body["selection"] is None and "customer_phone" not in body and "customer_name" not in body
+    assert client.get(f"/tradein/partners/mika/swap/{credit.reference}").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# selection and pipeline
+# ---------------------------------------------------------------------------
+def _accepted_vp(db):  # noqa: F811
+    out = router.evaluate_trade_in(_vp(), db)
+    router.accept_offer(out.session_id, {"accepted_amount": out.partner["credit_offer"]}, db)
+    return out, db.query(PartnerCredit).one()
+
+
+def test_selection_is_stored_latest_wins_and_emails_sales(db, kenya, client, sent_emails):  # noqa: F811
+    _, credit = _accepted_vp(db)
+    prod = {"id": "tv-55", "name": "Vision Plus 55 inch Smart TV", "model": "VP8855S", "price": 54999,
+            "currency": "KES", "url": "https://visionplus.example/tv-55", "image": "https://visionplus.example/tv.jpg",
+            "specs": {"Screen": "55 inch"}, "dimensions": "123 x 71 x 8 cm"}
+    r = client.post("/tradein/partners/vision-plus/selection",
+                    json={"reference": credit.reference, "product_id": "tv-55", "product": prod})
+    assert r.status_code == 200
+    b = r.json()
+    assert b["ok"] and b["reference"] == credit.reference and b["credit_status"] == "accepted"
+    assert b["product"]["model"] == "VP8855S"
+    sel_mail = [m for m in sent_emails if "picked a product" in m[0]]
+    assert sel_mail and "sales@kil.africa" in sel_mail[0][3] and "VP8855S" in sel_mail[0][1]
+    prod2 = dict(prod, id="tv-43", name="Vision Plus 43 inch TV", model="VP8843S", price=32999)
+    client.post("/tradein/partners/vision-plus/selection", json={"reference": credit.reference, "product": prod2})
+    assert db.query(PartnerSelection).count() == 2
+    state = client.get(f"/tradein/partners/vision-plus/swap/{credit.reference}").json()
+    assert state["selection"]["model"] == "VP8843S"
+    assert client.post("/tradein/partners/vision-plus/selection",
+                       json={"reference": "VP-NOPE", "product": prod}).status_code == 404
+    assert client.post("/tradein/partners/mika/selection",
+                       json={"reference": credit.reference, "product": prod}).status_code == 404
+
+
+def test_pipeline_needs_the_code_and_skips_test_rows(db, kenya, client):  # noqa: F811
+    _, credit = _accepted_vp(db)
+    router.evaluate_trade_in(_vp(seller_name="ZZTEST Smoke"), db)
+    assert client.get("/tradein/partners/vision-plus/team/wrong/pipeline").status_code == 404
+    assert client.get("/tradein/partners/mika/team/team-test-1/pipeline").status_code == 404
+    r = client.get("/tradein/partners/vision-plus/team/team-test-1/pipeline?days=90")
+    assert r.status_code == 200
+    assert r.headers["X-Robots-Tag"].startswith("noindex") and "no-store" in r.headers["Cache-Control"]
+    body = r.json()
+    assert body["partner"] == "vision-plus" and body["summary"]["evaluations"] == 1
+    assert body["summary"]["accepted"] == 1 and body["summary"]["credit_pending_total"] > 0
+    item = body["items"][0]
+    assert item["reference"] == credit.reference and item["decision"] == "accepted"
+    assert item["customer_phone"] and item["item"]["brand"] == "Vision Plus"
+
+
+def test_team_page_route_checks_the_code():
+    from greenbay_ai_evaluator.partners.api import register_partner_pages
+
+    app = FastAPI()
+    register_partner_pages(app)
+    c = TestClient(app)
+    assert c.get("/vision-plus/team/nope").status_code == 404
+    r = c.get("/vision-plus/team/team-test-1")
+    assert r.status_code == 200 and r.headers["X-Robots-Tag"].startswith("noindex")
+    assert c.get("/mika/team/team-test-1").status_code == 404
