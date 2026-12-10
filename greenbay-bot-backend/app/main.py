@@ -263,6 +263,10 @@ async def lifespan(app: FastAPI):
     scraper_task = asyncio.create_task(_shopify_scraper_loop())
     logger.info("Shopify inventory scraper started (12-hour cycle)")
 
+    # Partner swap-credit shop catalogues: refresh once a day (thread, never blocks).
+    from greenbay_ai_evaluator.partners.shop.catalogue import start_refresh_loop as shop_refresh_loop
+    shop_refresh_task = shop_refresh_loop()  # noqa: F841
+
     # Start pricing learner: initial load + hourly refresh from Google Sheet.
     # Uses the module's existing start_refresh_loop() (no wrapper needed).
     from greenbay_ai_evaluator.services.pricing_learner import (
