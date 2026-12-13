@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/app/partner-team.css?v=1">
+  <link rel="stylesheet" href="/app/partner-team.css?v=2">
 </head>
 <body>
   <a class="t-skip" href="#list">Skip to customers</a>
@@ -44,7 +44,20 @@
   <main class="t-wrap t-main">
     <div id="error" class="t-state t-state--error" hidden></div>
 
-    <div id="content">
+    <section id="signin" class="t-card t-signin" aria-labelledby="si-h" hidden>
+      <h2 id="si-h" class="t-h2">Sign in with your work email</h2>
+      <p class="t-muted">This page shows customers' names and phone numbers, so it opens only for the Vision Plus sales team and GreenBay CX.</p>
+      <form id="si-form" novalidate>
+        <label class="t-si-label" for="si-email">Work email</label>
+        <div class="t-si-row">
+          <input id="si-email" type="email" autocomplete="email" inputmode="email" placeholder="name@kil.africa" required>
+          <button type="submit" class="t-btn" id="si-go">Open the pipeline</button>
+        </div>
+        <p class="t-si-err" id="si-err" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <div id="content" hidden>
       <section aria-labelledby="sum-h">
         <h2 id="sum-h" class="t-sr">Summary</h2>
         <div class="t-tiles" id="tiles"></div>
@@ -81,6 +94,7 @@
 
   <footer class="t-wrap t-foot">
     <p>Private link for the Vision Plus sales team and GreenBay CX. Please do not forward it. Customer details are shared only to complete their swap.</p>
+    <p class="t-who" id="who" hidden>Signed in as <span id="who-email"></span>. <button type="button" class="t-link" id="signout">Sign out</button></p>
   </footer>
 
   <div class="t-lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Photo">
@@ -97,6 +111,6 @@
     <p class="t-lb-cap" id="lb-cap"></p>
   </div>
 
-  <script src="/app/partner-team.js?v=2"></script>
+  <script src="/app/partner-team.js?v=3"></script>
 </body>
 </html>

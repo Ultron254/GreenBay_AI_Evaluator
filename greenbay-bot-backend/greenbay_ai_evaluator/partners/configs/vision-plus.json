@@ -142,7 +142,8 @@
     "sales_emails": [
       "sales@kil.africa"
     ],
-    "portal_code_sha256": "ec2230e8b337ce7f9e8105720f13d5ddb3e1560370a4822ee2af05853e2b1997"
+    "portal_code_sha256": "ec2230e8b337ce7f9e8105720f13d5ddb3e1560370a4822ee2af05853e2b1997",
+    "portal_email_domains": ["kil.africa", "greenbay.market"]
   },
   "theme": {
     "fonts_url": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Serif:ital@1&display=swap",

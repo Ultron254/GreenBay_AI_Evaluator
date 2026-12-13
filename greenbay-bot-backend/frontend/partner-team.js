@@ -11,7 +11,15 @@
   var params = new URLSearchParams(location.search);
   var MOCK = params.get('mock') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-  var state = { days: 90, filter: 'all', q: '', data: null, timer: null, busy: false, sig: '' };
+  var state = { days: 90, filter: 'all', q: '', data: null, timer: null, busy: false, sig: '', email: '' };
+
+  // Work-email sign-in. Only the email is kept on this device, never customer data.
+  var EMAIL_KEY = 'gb_vp_team_email';
+  try { state.email = localStorage.getItem(EMAIL_KEY) || ''; } catch (e) { /* private mode */ }
+  function rememberEmail(e) {
+    state.email = e || '';
+    try { if (e) localStorage.setItem(EMAIL_KEY, e); else localStorage.removeItem(EMAIL_KEY); } catch (x) { /* ignore */ }
+  }
 
   // Photo links are signed afresh on every refresh, so the same photo gets a
   // new address each minute. Re-using the first link we saw for each photo
@@ -102,9 +110,10 @@
     if (state.busy) return;
     state.busy = true;
     $('refresh').setAttribute('aria-busy', 'true');
-    var p = MOCK ? mockData() : fetch(api(), { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'same-origin' })
+    var p = MOCK ? mockData() : fetch(api(), { headers: { Accept: 'application/json', 'X-Portal-Email': state.email }, cache: 'no-store', credentials: 'same-origin' })
       .then(function (r) {
-        if (r.status === 401 || r.status === 403 || r.status === 404) throw { inactive: true };
+        if (r.status === 401) throw { signin: true };
+        if (r.status === 403 || r.status === 404) throw { inactive: true };
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       });
@@ -120,6 +129,7 @@
       // their photos stay exactly as they are on screen.
       if (same) updatedLine(); else render();
     }).catch(function (e) {
+      if (e && e.signin) { rememberEmail(''); return showSignin('Please sign in again with your work email.'); }
       if (e && e.inactive) return showError('This link is not active. Ask GreenBay for the current link.', true);
       if (state.data) {
         $('updated').textContent = 'Could not refresh just now. Showing data from ' + when(state.data.generated_at) + '.';
@@ -401,8 +411,58 @@
       credit_pending_total: empty ? 0 : 6500, credit_issued_total: empty ? 0 : 9800 }, items: items });
   }
 
+  // ---------- sign-in ----------
+  function showSignin(msg) {
+    state.data = null;
+    state.sig = '';
+    $('content').hidden = true;
+    $('error').hidden = true;
+    $('who').hidden = true;
+    document.querySelector('.t-controls').hidden = true;
+    $('updated').textContent = '';
+    $('signin').hidden = false;
+    $('si-err').hidden = !msg;
+    $('si-err').textContent = msg || '';
+    $('si-email').focus();
+  }
+  function signedIn() {
+    $('signin').hidden = true;
+    document.querySelector('.t-controls').hidden = false;
+    $('who-email').textContent = state.email;
+    $('who').hidden = MOCK || !state.email;
+    load();
+  }
+  $('si-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var email = $('si-email').value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      $('si-err').textContent = 'Enter your work email, for example name@kil.africa.';
+      $('si-err').hidden = false;
+      return;
+    }
+    $('si-go').disabled = true;
+    fetch('/tradein/partners/vision-plus/team/' + encodeURIComponent(code) + '/signin', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ email: email }), cache: 'no-store', credentials: 'same-origin'
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 404) throw { inactive: true };
+        if (!r.ok) throw new Error(j.detail || 'We could not sign you in. Please try again.');
+        return j;
+      });
+    }).then(function (j) {
+      rememberEmail(j.email || email);
+      signedIn();
+    }).catch(function (e) {
+      if (e && e.inactive) return showError('This link is not active. Ask GreenBay for the current link.', true);
+      $('si-err').textContent = (e && e.message) || 'We could not sign you in. Please try again.';
+      $('si-err').hidden = false;
+    }).then(function () { $('si-go').disabled = false; });
+  });
+  $('signout').addEventListener('click', function () { rememberEmail(''); showSignin(''); });
+
   // ---------- start ----------
   if (!code || code === 'team') { showError('This link is not active. Ask GreenBay for the current link.', true); return; }
-  load();
-  state.timer = setInterval(function () { if (!document.hidden && $('lightbox').hidden) load(); }, 60000);
+  if (MOCK || state.email) signedIn(); else showSignin('');
+  state.timer = setInterval(function () { if (state.email && !document.hidden && $('lightbox').hidden) load(); }, 60000);
 })();

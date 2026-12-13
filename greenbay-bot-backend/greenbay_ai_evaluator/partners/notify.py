@@ -90,13 +90,24 @@ def _cell(v: Any) -> str:
     return escape(text)
 
 
+def short_model(model: str | None) -> str | None:
+    """The model number without the evaluator's reading notes, e.g.
+    'VPSC3150B (read from the side rating label; small print)' -> 'VPSC3150B'.
+    Partners see this; GreenBay staff keep the full note."""
+    if not model:
+        return model
+    cut = str(model).split("(", 1)[0].split(";", 1)[0].strip(" ,.-")
+    return cut or str(model).strip()
+
+
 def build(event: str, s: dict[str, Any], partner_view: bool = False) -> tuple[str, str, str]:
     """(subject, text, html) for one event. Pure, so it is tested directly.
     ``partner_view`` is the copy for the partner's own team (no staff link)."""
     cfg = get_partner(s.get("partner"))
     name = cfg.name if cfg else str(s.get("partner"))
     cur = s.get("currency") or "KES"
-    item = " ".join(p for p in (s.get("brand"), s.get("model"), (s.get("category") or "").replace("_", " ")) if p)
+    model = short_model(s.get("model")) if partner_view else s.get("model")
+    item = " ".join(p for p in (s.get("brand"), model, (s.get("category") or "").replace("_", " ")) if p)
     rows: list[tuple[str, str]] = [("Reference", s.get("reference") or ""), ("Item", item)]
     if event == "accepted":
         amount = s.get("offered_amount")

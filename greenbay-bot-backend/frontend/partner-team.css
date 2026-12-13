@@ -217,3 +217,17 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Work-email sign-in */
+.t-signin { max-width: 520px; margin: 24px auto; padding: 28px 24px; }
+.t-signin .t-muted { margin: 6px 0 18px; }
+.t-si-label { display: block; font-weight: 600; font-size: .875rem; margin-bottom: 6px; color: var(--ink); }
+.t-si-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.t-si-row input { flex: 1 1 220px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; font: inherit; color: var(--ink); background: #fff; }
+.t-si-row input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px rgba(71,47,143,.2); }
+.t-si-row .t-btn { min-height: 44px; }
+.t-si-err { color: #b3261e; font-size: .875rem; margin-top: 10px; }
+.t-who { margin-top: 6px; }
+.t-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.t-si-row .t-btn { background: var(--accent); color: #fff; }
+.t-si-row .t-btn:hover { background: #3a2577; }

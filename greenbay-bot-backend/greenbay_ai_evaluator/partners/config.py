@@ -104,7 +104,8 @@ class PartnerConfig(BaseModel):
     notify: dict[str, list[str]] = Field(default_factory=dict)
     # Swap flow switches (Vision Plus). Empty means today's behaviour.
     # always_show_offer, min_photos, decision_buttons, cx_alerts, shop_path,
-    # sales_emails (private), portal_code_sha256 (private, a hash of the team link code).
+    # sales_emails (private), portal_code_sha256 (private, a hash of the team link code),
+    # portal_email_domains (private: work-email domains allowed into the team portal).
     flow: dict[str, Any] = Field(default_factory=dict)
     # Look and copy for the branded front end (stage 2). Free-form on purpose:
     # the page reads it, the server only passes it through.
@@ -211,7 +212,7 @@ def public_config(cfg: PartnerConfig) -> dict[str, Any]:
     }
 
 
-_PRIVATE_FLOW_KEYS = frozenset({"sales_emails", "portal_code", "portal_code_sha256"})
+_PRIVATE_FLOW_KEYS = frozenset({"sales_emails", "portal_code", "portal_code_sha256", "portal_email_domains"})
 
 
 def flow(cfg: PartnerConfig | None, key: str, default: Any = None) -> Any:

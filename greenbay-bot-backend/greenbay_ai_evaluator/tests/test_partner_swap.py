@@ -200,7 +200,9 @@ def test_pipeline_needs_the_code_and_skips_test_rows(db, kenya, client):  # noqa
     router.evaluate_trade_in(_vp(seller_name="ZZTEST Smoke"), db)
     assert client.get("/tradein/partners/vision-plus/team/wrong/pipeline").status_code == 404
     assert client.get("/tradein/partners/mika/team/team-test-1/pipeline").status_code == 404
-    r = client.get("/tradein/partners/vision-plus/team/team-test-1/pipeline?days=90")
+    assert client.get("/tradein/partners/vision-plus/team/team-test-1/pipeline?days=90").status_code == 401
+    r = client.get("/tradein/partners/vision-plus/team/team-test-1/pipeline?days=90",
+                   headers={"X-Portal-Email": "abigail@kil.africa"})
     assert r.status_code == 200
     assert r.headers["X-Robots-Tag"].startswith("noindex") and "no-store" in r.headers["Cache-Control"]
     body = r.json()
@@ -279,3 +281,30 @@ def test_out_of_stock_cannot_be_picked(db, kenya, client, sent_emails, monkeypat
     r = client.post("/tradein/partners/vision-plus/selection",
                     json={"reference": credit.reference, "product_id": str(out["id"])})
     assert r.status_code == 200
+
+
+def test_team_portal_opens_only_for_work_emails(client):
+    """Agreed with Allan on 14 Dec: the link alone is not enough; the page
+    asks for a work email at Vision Plus or GreenBay (no code is sent)."""
+    url = "/tradein/partners/vision-plus/team/team-test-1"
+    for ok in ("sales@kil.africa", "Winnie.A@KIL.africa", "cx@greenbay.market"):
+        r = client.post(url + "/signin", json={"email": ok})
+        assert r.status_code == 200 and r.json()["email"] == ok.lower()
+    for bad in ("someone@gmail.com", "x@kil.africa.evil.com", "kil.africa", "", "a@b"):
+        assert client.post(url + "/signin", json={"email": bad}).status_code == 403
+    assert client.post("/tradein/partners/vision-plus/team/wrong/signin",
+                       json={"email": "sales@kil.africa"}).status_code == 404
+    assert client.get(url + "/pipeline", headers={"X-Portal-Email": "someone@gmail.com"}).status_code == 401
+    assert client.get(url + "/pipeline", headers={"X-Portal-Email": "sales@kil.africa"}).status_code == 200
+
+
+def test_partner_sees_the_model_number_without_reading_notes(db, kenya, client):  # noqa: F811
+    assert notify.short_model("VPSC3150B (3 Gas + 1 Electric, read from the side rating label; small print") == "VPSC3150B"
+    assert notify.short_model("VP5C3150B (read from the side barcode sticker; partly legible)") == "VP5C3150B"
+    assert notify.short_model("VP8855S") == "VP8855S" and notify.short_model(None) is None
+    s = {"partner": "vision-plus", "reference": "VP-TEST", "brand": "Vision Plus", "category": "cooker_oven",
+         "model": "VPSC3150B (read from the side rating label)", "offered_amount": 11000}
+    subj_p, text_p, _ = notify.build("accepted", s, partner_view=True)
+    subj_s, text_s, _ = notify.build("accepted", s)
+    assert "rating label" not in subj_p and "rating label" not in text_p and "VPSC3150B" in subj_p
+    assert "rating label" in text_s  # GreenBay staff keep the full note

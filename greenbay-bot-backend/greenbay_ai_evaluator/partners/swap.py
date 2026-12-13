@@ -8,7 +8,8 @@ Routes (mounted under /tradein):
     POST /partners/{slug}/decision                 decline or dispute, with a note
     POST /partners/{slug}/selection                the product picked in the shop
     GET  /partners/{slug}/swap/{reference}         state for the shop / return page
-    GET  /partners/{slug}/team/{code}/pipeline     the partner team's pipeline
+    POST /partners/{slug}/team/{code}/signin       work-email check for the team portal
+    GET  /partners/{slug}/team/{code}/pipeline     the partner team's pipeline (X-Portal-Email header)
 
 Accept still goes through /tradein/{session_id}/accept-offer, which creates
 the credit through the ledger (accepted: pending, not usable until GreenBay
@@ -18,10 +19,11 @@ checks the item and issues it) and records the decision via ``on_accept``.
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
 from loguru import logger
 from sqlalchemy.orm import Session
@@ -30,6 +32,7 @@ from app.database.db import get_db
 from greenbay_ai_evaluator.models.partner_models import PartnerCredit, PartnerSelection
 from greenbay_ai_evaluator.partners import ledger
 from greenbay_ai_evaluator.partners.config import PartnerConfig, flow, get_partner
+from greenbay_ai_evaluator.partners.notify import short_model
 
 swap_router = APIRouter()  # mounted under /tradein
 
@@ -139,9 +142,17 @@ def selection_dict(sel: PartnerSelection | None) -> dict[str, Any] | None:
         specs = json.loads(sel.specs) if sel.specs else {}
     except (TypeError, ValueError):
         specs = {}
+    dims = sel.dimensions
+    # Specs and dimensions follow the current listing: picks saved before the
+    # 10 Dec fix carried description tables Vision Plus does not show.
+    # Name and price stay as they were when the customer picked.
+    live = _catalogue_product(sel.partner_id, sel.product_id) if sel.product_id else None
+    if live is not None:
+        fresh = _clean_product(live, sel.product_id, sel.currency or "")
+        specs, dims = fresh["specs"], fresh["dimensions"]
     return {"id": sel.product_id, "name": sel.product_name, "model": sel.product_model, "price": sel.price,
             "currency": sel.currency, "url": sel.product_url, "image": sel.image_url, "specs": specs,
-            "dimensions": sel.dimensions,
+            "dimensions": dims,
             "picked_at": sel.created_at.isoformat() if sel.created_at else None}
 
 
@@ -306,11 +317,44 @@ def check_portal_code(cfg: PartnerConfig | None, code: str) -> bool:
     return hmac.compare_digest(expected, given)
 
 
-@swap_router.get("/partners/{slug}/team/{code}/pipeline")
-def partner_pipeline(slug: str, code: str, days: int = Query(90, ge=1, le=730), db: Session = Depends(get_db)):
+_EMAIL_RE = re.compile(r"^[^@\s]{1,64}@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$")
+
+
+def portal_email_ok(cfg: PartnerConfig | None, email: str | None) -> bool:
+    """The team portal opens only for a work email at an allowed domain
+    (flow.portal_email_domains) or a listed sales address. There is no code
+    sent to the inbox: this keeps out anyone who only has the link."""
+    e = (email or "").strip().lower()
+    m = _EMAIL_RE.match(e)
+    if cfg is None or not m:
+        return False
+    domains = {str(d).strip().lower().lstrip("@") for d in (flow(cfg, "portal_email_domains") or []) if d}
+    listed = {str(r).strip().lower() for r in (flow(cfg, "sales_emails") or [])}
+    return m.group(1) in domains or e in listed
+
+
+@swap_router.post("/partners/{slug}/team/{code}/signin")
+def partner_team_signin(slug: str, code: str, body: dict | None = Body(default=None)):
     cfg = get_partner(slug)
     if cfg is None or not check_portal_code(cfg, code):
         raise HTTPException(404, "Not found")
+    email = str((body or {}).get("email") or "").strip().lower()[:254]
+    if not portal_email_ok(cfg, email):
+        logger.info(f"Team portal sign-in refused for {cfg.slug}: {email!r}")
+        raise HTTPException(403, "This email is not on the list for this page. Use your work email, "
+                                 "or ask GreenBay to add you.")
+    logger.info(f"Team portal sign-in for {cfg.slug}: {email}")
+    return JSONResponse({"ok": True, "email": email}, headers=_NO_CACHE)
+
+
+@swap_router.get("/partners/{slug}/team/{code}/pipeline")
+def partner_pipeline(slug: str, code: str, days: int = Query(90, ge=1, le=730), db: Session = Depends(get_db),
+                     x_portal_email: str | None = Header(default=None)):
+    cfg = get_partner(slug)
+    if cfg is None or not check_portal_code(cfg, code):
+        raise HTTPException(404, "Not found")
+    if not portal_email_ok(cfg, x_portal_email):
+        raise HTTPException(401, "Sign in with your work email")
     from greenbay_ai_evaluator.models.evaluator_models import ValuationSession
     from greenbay_ai_evaluator.partners.reports import is_test_row
 
@@ -366,7 +410,7 @@ def partner_pipeline(slug: str, code: str, days: int = Query(90, ge=1, le=730), 
             "created_at": vs.created_at.isoformat() if vs.created_at else None,
             "customer_name": name,
             "customer_phone": (credit.customer_phone if credit else None) or vs.seller_phone,
-            "item": {"category": vs.category, "brand": vs.brand, "model": vs.model,
+            "item": {"category": vs.category, "brand": vs.brand, "model": short_model(vs.model),
                      "age_years": vs.age_years, "grade": vs.condition_grade},
             "photos": photos(vs, expires=24 * 3600),
             "offer_amount": offer,
