@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/app/partner-shop.css">
+    <link rel="stylesheet" href="/app/partner-shop.css?v=2">
 </head>
 <body>
     <div class="vp-mq" role="region" aria-label="Store announcements">
@@ -89,6 +89,7 @@
                         <p class="vp-pdp-price" id="pdpPrice"></p>
                         <p class="vp-stock" id="pdpStock"></p>
                         <button class="vp-btn vp-btn-primary" id="pickBtn" type="button">This is the one I want</button>
+                        <p class="vp-pick-note" id="pickNote" hidden>Vision Plus is out of this one right now, so it cannot be picked. Choose another item and we will let their team know.</p>
                         <a class="vp-src" id="pdpSource" target="_blank" rel="noopener">See it on visionplus.co.ke</a>
                         <p class="vp-pdp-intro" id="pdpIntro"></p>
                         <ul class="vp-highlights" id="pdpHighlights"></ul>
@@ -135,11 +136,11 @@
     <footer class="vp-footer">
         <div class="vp-container vp-footer-in">
             <img src="/app/partners/vision-plus/vision-plus-logo-white.png" alt="Vision Plus" height="28">
-            <p>Prices and stock are taken from visionplus.co.ke and refreshed daily. Last updated <span id="scrapedAt">recently</span>.</p>
+            <p>Prices and stock are taken from visionplus.co.ke and checked every hour. Last checked <span id="scrapedAt">recently</span>.</p>
             <p>Kryptonite International Limited, in partnership with GreenBay.</p>
         </div>
     </footer>
 
-    <script src="/app/partner-shop.js"></script>
+    <script src="/app/partner-shop.js?v=2"></script>
 </body>
 </html>

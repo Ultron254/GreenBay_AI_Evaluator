@@ -193,6 +193,18 @@ def _catalogue_product(slug: str, product_id: str | None) -> dict | None:
     return p
 
 
+def _in_stock_now(slug: str, product_id: str | None) -> bool:
+    try:
+        from greenbay_ai_evaluator.partners.shop.catalogue import in_stock_now
+    except ImportError:
+        return True
+    try:
+        return in_stock_now(slug, product_id)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"swap: stock check failed for {product_id}: {e}")
+        return True
+
+
 def _clean_product(p: dict, product_id: str | None, currency: str) -> dict[str, Any]:
     def s(key, n=300):
         v = p.get(key)
@@ -233,9 +245,13 @@ def partner_selection(slug: str, body: dict | None = Body(default=None), db: Ses
         raise HTTPException(404, "Unknown reference")
     posted = body.get("product") if isinstance(body.get("product"), dict) else {}
     product_id = str(body.get("product_id") or posted.get("id") or "").strip()[:120] or None
-    source = _catalogue_product(cfg.slug, product_id) or posted
+    catalogued = _catalogue_product(cfg.slug, product_id)
+    source = catalogued or posted
     if not source:
         raise HTTPException(422, "product is required")
+    if catalogued is not None and not _in_stock_now(cfg.slug, product_id):
+        # Agreed with Vision Plus on 10 Dec: no picks of out-of-stock items.
+        raise HTTPException(409, "This product is out of stock at Vision Plus right now. Please pick another one.")
     product = _clean_product(source, product_id, cfg.currency)
     if not product.get("name") and not product.get("model"):
         raise HTTPException(422, "product name or model is required")

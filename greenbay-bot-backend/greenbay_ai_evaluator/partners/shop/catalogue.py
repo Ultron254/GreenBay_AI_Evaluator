@@ -156,6 +156,7 @@ def payload(slug: str) -> dict | None:
     return {
         "partner": slug,
         "scraped_at": data.get("scraped_at"),
+        "stock_checked_at": data.get("stock_checked_at") or data.get("scraped_at"),
         "source": data.get("source"),
         "categories": categories(slug),
         "menu": menu(slug),
@@ -194,21 +195,65 @@ def refresh_now(slug: str) -> bool:
         return False
 
 
+def refresh_stock(slug: str) -> bool | None:
+    """Blocking: prices and stock only (one request). Returns None when the
+    product set changed and a full scrape is needed. Never raises."""
+    import importlib
+
+    mod_name = SCRAPERS.get(slug)
+    data = load(slug)
+    if not mod_name or data is None:
+        return False
+    try:
+        mod = importlib.import_module(mod_name)
+        fresh = mod.quick_update(data)
+        if fresh is None:
+            return None
+        return bool(mod.write_if_good(fresh, runtime_dir() / f"{slug}.json"))
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Shop stock refresh failed for {slug}: {e}")
+        return False
+
+
+def in_stock_now(slug: str, product_id) -> bool:
+    """Checked live with the partner's site at the moment of a pick; falls
+    back to the catalogue's last known stock when the site does not answer."""
+    import importlib
+
+    p = get_product(slug, product_id)
+    mod_name = SCRAPERS.get(slug)
+    live = None
+    if mod_name:
+        try:
+            live = importlib.import_module(mod_name).live_stock(int(product_id))
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"Live stock check unavailable for {slug} {product_id}: {e}")
+    if live is not None:
+        return live
+    return bool(p and p.get("in_stock"))
+
+
 async def refresh_loop() -> None:
-    """Once a day per partner (and soon after startup when the catalogue is
-    a day old). Started from app.main's lifespan. The scrape runs in a worker
-    thread so the event loop never waits on it; failures keep the old file."""
+    """Hourly: prices and stock from one listing request; the full scrape
+    (product pages, specs) once a day or when products were added or removed.
+    Started from app.main's lifespan. Work runs in a worker thread so the
+    event loop never waits on it; failures keep the old file."""
     await asyncio.sleep(60)  # let the app finish starting
     while True:
         for slug in SCRAPERS:
             try:
-                if _age_seconds(slug) >= REFRESH_SECONDS - 600:
+                if _age_seconds(slug) >= REFRESH_SECONDS - 600 or load(slug) is None:
                     ok = await asyncio.to_thread(refresh_now, slug)
                     logger.info(f"Shop catalogue refresh {slug}: {'ok' if ok else 'kept previous'}")
+                else:
+                    ok = await asyncio.to_thread(refresh_stock, slug)
+                    if ok is None:
+                        ok = await asyncio.to_thread(refresh_now, slug)
+                        logger.info(f"Shop catalogue changed, full refresh {slug}: {'ok' if ok else 'kept previous'}")
+                    else:
+                        logger.info(f"Shop stock refresh {slug}: {'ok' if ok else 'kept previous'}")
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"Shop catalogue loop error {slug}: {e}")
-        await asyncio.sleep(3600)  # checks hourly; scrapes only when a day old
-
-
+        await asyncio.sleep(3600)

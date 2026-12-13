@@ -90,8 +90,9 @@ def _cell(v: Any) -> str:
     return escape(text)
 
 
-def build(event: str, s: dict[str, Any]) -> tuple[str, str, str]:
-    """(subject, text, html) for one event. Pure, so it is tested directly."""
+def build(event: str, s: dict[str, Any], partner_view: bool = False) -> tuple[str, str, str]:
+    """(subject, text, html) for one event. Pure, so it is tested directly.
+    ``partner_view`` is the copy for the partner's own team (no staff link)."""
     cfg = get_partner(s.get("partner"))
     name = cfg.name if cfg else str(s.get("partner"))
     cur = s.get("currency") or "KES"
@@ -154,7 +155,15 @@ def build(event: str, s: dict[str, Any]) -> tuple[str, str, str]:
     rows = [(k, v) for k, v in rows if v]
 
     subject = f"[{name} swap] {_TITLES[event]}: {item}, {_money(cur, amount)} ({s.get('reference')})"
-    text = lead + "\n\n" + "\n".join(f"{k}: {v}" for k, v in rows) + f"\n\nOps page: {OPS_PAGE}\n"
+    if partner_view:
+        # The partner's own team cannot open GreenBay's staff page (it asks
+        # for a GreenBay Google sign-in); point them at their team portal.
+        foot_text = f"See this customer on your {name} team portal (the private link GreenBay sent you)."
+        foot_html = f"<p style='margin:18px 0 0;color:#5B625E'>{escape(foot_text)}</p>"
+    else:
+        foot_text = f"Ops page: {OPS_PAGE}"
+        foot_html = f"<p style='margin:18px 0 0'><a href='{OPS_PAGE}' style='color:#075C2F'>Open the partner swaps page</a></p>"
+    text = lead + "\n\n" + "\n".join(f"{k}: {v}" for k, v in rows) + f"\n\n{foot_text}\n"
     html = (
         "<div style='font-family:Arial,sans-serif;max-width:600px;color:#102A1E'>"
         f"<p style='font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#0A7F3F;margin:0 0 6px'>"
@@ -168,8 +177,8 @@ def build(event: str, s: dict[str, Any]) -> tuple[str, str, str]:
             for k, v in rows
         )
         + "</table>"
-        f"<p style='margin:18px 0 0'><a href='{OPS_PAGE}' style='color:#075C2F'>Open the partner swaps page</a></p>"
-        "</div>"
+        + foot_html
+        + "</div>"
     )
     return subject, text, html
 
@@ -206,16 +215,40 @@ def cx_emails(cfg) -> list[str]:
     return [p.strip() for p in raw.split(",") if "@" in p]
 
 
+def partner_team_emails(partner: str | None) -> set[str]:
+    """The partner's own people (sales team and anyone at the partner's
+    domain): they get the copy without GreenBay's staff-only link."""
+    cfg = get_partner(partner)
+    if cfg is None:
+        return set()
+    sales = {str(r).strip().lower() for r in ((cfg.flow or {}).get("sales_emails") or []) if "@" in str(r)}
+    domains = {r.split("@", 1)[1] for r in sales}
+    return sales | {r.lower() for r in recipients_all(partner) if r.split("@", 1)[-1].lower() in domains}
+
+
+def recipients_all(partner: str | None) -> list[str]:
+    cfg = get_partner(partner)
+    if cfg is None:
+        return []
+    return [r for v in (cfg.notify or {}).values() for r in (v or []) if "@" in r]
+
+
 def _send(event: str, s: dict[str, Any]) -> None:
     try:
         to = recipients(event, s.get("partner"))
         if not to:
             return
-        subject, text, html = build(event, s)
         from greenbay_ai_evaluator.services.email_service import _send_ses
 
-        ok = _send_ses(subject, text, html, to)
-        logger.info(f"Partner {event} email for {s.get('reference')}: {'sent' if ok else 'not sent'}")
+        theirs = partner_team_emails(s.get("partner"))
+        groups = [(False, [r for r in to if r.lower() not in theirs]), (True, [r for r in to if r.lower() in theirs])]
+        for partner_view, group in groups:
+            if not group:
+                continue
+            subject, text, html = build(event, s, partner_view=partner_view)
+            ok = _send_ses(subject, text, html, group)
+            logger.info(f"Partner {event} email for {s.get('reference')} ({'partner' if partner_view else 'GreenBay'}): "
+                        f"{'sent' if ok else 'not sent'}")
     except Exception as e:  # noqa: BLE001, a notification never breaks an action
         logger.warning(f"Partner {event} email failed for {s.get('reference')}: {e}")
 

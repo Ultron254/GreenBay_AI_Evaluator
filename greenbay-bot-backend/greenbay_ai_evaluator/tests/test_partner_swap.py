@@ -45,6 +45,14 @@ def inline(monkeypatch):
     monkeypatch.setattr(threading, "Thread", _Inline)
 
 
+@pytest.fixture(autouse=True)
+def no_live_stock(monkeypatch):
+    """Never call visionplus.co.ke from tests: the catalogue's stock stands."""
+    from greenbay_ai_evaluator.partners.shop import scrape_visionplus
+
+    monkeypatch.setattr(scrape_visionplus, "live_stock", lambda product_id: None)
+
+
 @pytest.fixture
 def client(db):  # noqa: F811
     from app.database.db import get_db
@@ -169,7 +177,13 @@ def test_selection_is_stored_latest_wins_and_emails_sales(db, kenya, client, sen
     assert b["ok"] and b["reference"] == credit.reference and b["credit_status"] == "accepted"
     assert b["product"]["model"] == "VP8855S"
     sel_mail = [m for m in sent_emails if "picked a product" in m[0]]
-    assert sel_mail and "sales@kil.africa" in sel_mail[0][3] and "VP8855S" in sel_mail[0][1]
+    to_sales = [m for m in sel_mail if "sales@kil.africa" in m[3]]
+    assert to_sales and "VP8855S" in to_sales[0][1]
+    # Vision Plus cannot open GreenBay's staff page (Google sign-in): their
+    # copy points at their team portal, and no GreenBay inbox shares it.
+    assert notify.OPS_PAGE not in to_sales[0][1] and notify.OPS_PAGE not in to_sales[0][2]
+    assert "team portal" in to_sales[0][1]
+    assert to_sales[0][3] == ["sales@kil.africa"]
     prod2 = dict(prod, id="tv-43", name="Vision Plus 43 inch TV", model="VP8843S", price=32999)
     client.post("/tradein/partners/vision-plus/selection", json={"reference": credit.reference, "product": prod2})
     assert db.query(PartnerSelection).count() == 2
@@ -233,7 +247,7 @@ def test_selection_takes_the_listing_from_the_catalogue(db, kenya, client, sent_
     from greenbay_ai_evaluator.partners.shop.catalogue import list_products
 
     _, credit = _accepted_vp(db)
-    p = next(x for x in list_products("vision-plus") if x.get("dimensions"))
+    p = next(x for x in list_products("vision-plus") if x.get("dimensions") and x.get("in_stock"))
     r = client.post("/tradein/partners/vision-plus/selection",
                     json={"reference": credit.reference, "product_id": str(p["id"]),
                           "product": {"id": p["id"], "name": "made up", "price": 1}})
@@ -241,3 +255,27 @@ def test_selection_takes_the_listing_from_the_catalogue(db, kenya, client, sent_
     got = r.json()["product"]
     assert got["name"] == p["name"] and got["price"] == float(p["price"]) and got["model"] == p["model"]
     assert got["specs"] and got["dimensions"]
+
+
+def test_out_of_stock_cannot_be_picked(db, kenya, client, sent_emails, monkeypatch):  # noqa: F811
+    """Agreed with Vision Plus on 10 Dec: an item they are out of cannot be
+    picked, whether the catalogue already knows it or their site says so now."""
+    from greenbay_ai_evaluator.partners.shop import scrape_visionplus
+    from greenbay_ai_evaluator.partners.shop.catalogue import list_products
+
+    _, credit = _accepted_vp(db)
+    out = next(x for x in list_products("vision-plus") if not x.get("in_stock"))
+    r = client.post("/tradein/partners/vision-plus/selection",
+                    json={"reference": credit.reference, "product_id": str(out["id"])})
+    assert r.status_code == 409 and "out of stock" in r.json()["detail"]
+    instock = next(x for x in list_products("vision-plus") if x.get("in_stock"))
+    monkeypatch.setattr(scrape_visionplus, "live_stock", lambda product_id: False)  # sold out since the scrape
+    r = client.post("/tradein/partners/vision-plus/selection",
+                    json={"reference": credit.reference, "product_id": str(instock["id"])})
+    assert r.status_code == 409
+    assert db.query(PartnerSelection).count() == 0
+    assert not [m for m in sent_emails if "picked a product" in m[0]]
+    monkeypatch.setattr(scrape_visionplus, "live_stock", lambda product_id: True)  # back in stock
+    r = client.post("/tradein/partners/vision-plus/selection",
+                    json={"reference": credit.reference, "product_id": str(out["id"])})
+    assert r.status_code == 200

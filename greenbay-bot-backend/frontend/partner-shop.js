@@ -78,7 +78,7 @@
   function card(p) {
     var badge = p.on_sale ? '<span class="vp-badge">Sale!</span>' : '';
     var stock = p.in_stock ? '' : '<span class="vp-badge out">Out of stock</span>';
-    return '<a class="vp-card" href="#product-' + p.id + '" data-id="' + p.id + '">' +
+    return '<a class="vp-card' + (p.in_stock ? '' : ' is-out') + '" href="#product-' + p.id + '" data-id="' + p.id + '">' +
       '<div class="vp-card-img">' + badge + stock +
       (p.image ? '<img loading="lazy" src="' + esc(p.thumbnail || p.image) + '" alt="' + esc(p.name) + '">' : '') + '</div>' +
       '<div class="vp-card-body"><h3>' + esc(p.name) + '</h3>' +
@@ -87,7 +87,10 @@
   }
 
   function renderGrid() {
-    var list = filtered();
+    // In-stock first; out-of-stock items stay visible but cannot be picked.
+    var list = filtered().map(function (p, i) { return [p, i]; }).sort(function (a, b) {
+      return (b[0].in_stock ? 1 : 0) - (a[0].in_stock ? 1 : 0) || a[1] - b[1];
+    }).map(function (x) { return x[0]; });
     $('resultCount').textContent = 'Showing ' + list.length + (list.length === 1 ? ' result' : ' results');
     $('grid').innerHTML = list.length ? list.map(card).join('')
       : '<p class="vp-empty">No products match. Try another word or category.</p>';
@@ -136,7 +139,10 @@
     $('pdpDims').innerHTML = specGrid(p.dimensions || []);
     $('dimsWrap').hidden = !(p.dimensions || []).length;
     $('pdpSource').href = p.url || 'https://visionplus.co.ke/shop/';
-    $('pickBtn').disabled = false;
+    var pick = $('pickBtn');
+    pick.disabled = !p.in_stock;
+    pick.textContent = p.in_stock ? 'This is the one I want' : 'Out of stock, please pick another';
+    $('pickNote').hidden = !!p.in_stock;
     document.title = p.name + ' | Vision Plus x GreenBay';
     window.scrollTo(0, 0);
     if (cat) { /* keep list filter so "back" returns to the same place */ }
@@ -161,7 +167,7 @@
   // -------------------------------------------------------------- confirm
   function openConfirm() {
     var p = state.current;
-    if (!p) return;
+    if (!p || !p.in_stock) return;
     try { sessionStorage.setItem(PICK_KEY, String(p.id)); } catch (e) { /* private mode */ }
     $('cImage').src = p.image || '';
     $('cImage').alt = p.name;
@@ -200,6 +206,14 @@
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 409) {
+          // Sold out since the page loaded: mark it and block the pick.
+          p.in_stock = false;
+          p.stock_status = 'Out of stock';
+          var e = new Error(j.detail || 'This product is out of stock at Vision Plus right now. Please pick another one.');
+          e.soldOut = true;
+          throw e;
+        }
         if (!r.ok || j.ok === false) throw new Error(j.detail || j.error || 'We could not save your pick.');
         return j;
       });
@@ -207,10 +221,11 @@
       try { sessionStorage.setItem(PICK_KEY, String(p.id)); } catch (e) { /* ignore */ }
       window.location.href = '/vision-plus?ref=' + encodeURIComponent(j.reference || REF) + '&picked=1';
     }).catch(function (e) {
-      $('cErr').textContent = (typeof e.message === 'string' ? e.message : 'We could not save your pick.') + ' Please try again.';
+      $('cErr').textContent = (typeof e.message === 'string' ? e.message : 'We could not save your pick.') + (e.soldOut ? '' : ' Please try again.');
       $('cErr').hidden = false;
-      btn.disabled = false;
+      btn.disabled = !!e.soldOut;
       btn.textContent = 'Confirm my pick';
+      if (e.soldOut) { showDetail(p); renderGrid(); }
     });
   }
 
@@ -282,8 +297,9 @@
     }).then(function (data) {
       state.products = data.products || [];
       state.menu = data.menu || [];
-      if (data.scraped_at) {
-        try { $('scrapedAt').textContent = new Date(data.scraped_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { /* keep default */ }
+      var checked = data.stock_checked_at || data.scraped_at;
+      if (checked) {
+        try { $('scrapedAt').textContent = new Date(checked).toLocaleString('en-KE', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }); } catch (e) { /* keep default */ }
       }
       var want = params.get('cat');
       if (want) {

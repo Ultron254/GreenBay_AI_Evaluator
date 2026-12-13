@@ -11,7 +11,31 @@
   var params = new URLSearchParams(location.search);
   var MOCK = params.get('mock') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-  var state = { days: 90, filter: 'all', q: '', data: null, timer: null, busy: false };
+  var state = { days: 90, filter: 'all', q: '', data: null, timer: null, busy: false, sig: '' };
+
+  // Photo links are signed afresh on every refresh, so the same photo gets a
+  // new address each minute. Re-using the first link we saw for each photo
+  // (until it nears expiry) stops the browser re-downloading every thumbnail,
+  // which is what made the photos blank out for a moment.
+  var PHOTO_REUSE_MS = 12 * 3600 * 1000;
+  var photoLinks = {};
+  function photoKey(u) { var i = String(u).indexOf('?'); return i < 0 ? String(u) : String(u).slice(0, i); }
+  function stablePhoto(u) {
+    if (!u || /^data:/.test(u)) return u;
+    var k = photoKey(u), hit = photoLinks[k], now = Date.now();
+    if (hit && now - hit.t < PHOTO_REUSE_MS) return hit.u;
+    photoLinks[k] = { u: u, t: now };
+    return u;
+  }
+  function stabilise(d) {
+    (d.items || []).forEach(function (it) { it.photos = (it.photos || []).map(stablePhoto); });
+    return d;
+  }
+  function signature(d) {
+    var copy = {};
+    Object.keys(d || {}).forEach(function (k) { if (k !== 'generated_at') copy[k] = d[k]; });
+    return JSON.stringify(copy);
+  }
 
   // ---------- formatting ----------
   var TZ = 'Africa/Nairobi';
@@ -85,10 +109,16 @@
         return r.json();
       });
     p.then(function (d) {
+      d = stabilise(d || {});
+      var sig = signature(d);
+      var same = sig === state.sig && !$('content').hidden;
       state.data = d;
+      state.sig = sig;
       $('error').hidden = true;
       $('content').hidden = false;
-      render();
+      // Nothing changed: only the "last updated" line moves; the cards and
+      // their photos stay exactly as they are on screen.
+      if (same) updatedLine(); else render();
     }).catch(function (e) {
       if (e && e.inactive) return showError('This link is not active. Ask GreenBay for the current link.', true);
       if (state.data) {
@@ -115,11 +145,15 @@
   }
 
   // ---------- render ----------
+  function updatedLine() {
+    var gen = toDate((state.data || {}).generated_at) || new Date();
+    $('updated').textContent = 'Last updated ' + tFmt.format(gen) + ' EAT, ' + dFmt.format(gen) + '. Refreshes every minute.';
+  }
+
   function render() {
     var d = state.data || {};
     var s = d.summary || {};
-    var gen = toDate(d.generated_at) || new Date();
-    $('updated').textContent = 'Last updated ' + tFmt.format(gen) + ' EAT, ' + dFmt.format(gen) + '. Refreshes every minute.';
+    updatedLine();
 
     var tiles = [
       ['Evaluations', num(s.evaluations), ''],

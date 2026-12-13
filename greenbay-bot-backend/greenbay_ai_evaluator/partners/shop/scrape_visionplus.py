@@ -235,6 +235,45 @@ def scrape(fetch_pages: bool = True) -> dict:
     }
 
 
+_LIVE_KEYS = ("price", "was_price", "on_sale", "in_stock", "stock_status")
+
+
+def quick_update(data: dict) -> dict | None:
+    """Prices and stock only, from one listing request (no product pages).
+
+    Returns an updated copy of ``data``, or None when the product set itself
+    changed (a product added or removed), so the caller runs a full scrape.
+    """
+    session = requests.Session()
+    session.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
+    raws = {r["id"]: r for r in _list_products(session)}
+    old = data.get("products") or []
+    if not raws or set(raws) != {p.get("id") for p in old}:
+        return None
+    products = []
+    for p in old:
+        fresh = _product(raws[p["id"]], [])
+        products.append({**p, **{k: fresh[k] for k in _LIVE_KEYS}})
+    # scraped_at stays: it dates the full scrape, which still runs daily.
+    return {**data, "products": products,
+            "stock_checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+
+def live_stock(product_id: int) -> bool | None:
+    """Is one product in stock on visionplus.co.ke right now? None when the
+    site cannot be reached (the caller then falls back to the catalogue)."""
+    try:
+        resp = requests.get(f"{SOURCE}/wp-json/wc/store/v1/products/{int(product_id)}",
+                            headers={"User-Agent": USER_AGENT, "Accept": "application/json"}, timeout=6)
+        if resp.status_code == 404:
+            return False
+        resp.raise_for_status()
+        return bool(resp.json().get("is_in_stock"))
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Vision Plus live stock check failed for {product_id}: {e}")
+        return None
+
+
 def write_if_good(data: dict, out: Path) -> bool:
     """Atomic write, only when the scrape looks whole."""
     if len(data.get("products") or []) < MIN_PRODUCTS:

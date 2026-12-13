@@ -85,3 +85,28 @@ def test_shop_page_is_noindex_and_has_no_em_dash(client):
     assert "Shopping with your GreenBay swap credit" in r.text
     for f in (SHOP_PAGE, SHOP_PAGE.with_suffix(".js"), SHOP_PAGE.with_suffix(".css")):
         assert "—" not in f.read_text()
+
+
+def test_quick_update_moves_only_price_and_stock(monkeypatch):
+    """The hourly check changes price and stock, keeps the specs from the
+    daily scrape, and asks for a full scrape when products come or go."""
+    from greenbay_ai_evaluator.partners.shop import scrape_visionplus as sv
+
+    data = catalogue.load("vision-plus")
+    first = data["products"][0]
+
+    def raw(p, stock):
+        return {"id": p["id"], "name": p["name"], "is_in_stock": stock, "on_sale": False, "permalink": p["url"],
+                "prices": {"price": "1234500", "regular_price": "1234500", "sale_price": "1234500",
+                           "currency_minor_unit": 2, "currency_code": "KES", "currency_prefix": "KSh "},
+                "images": [], "categories": [], "attributes": [], "tags": [], "short_description": "",
+                "description": "", "sku": p.get("model") or ""}
+
+    monkeypatch.setattr(sv, "_list_products", lambda session: [raw(p, False) for p in data["products"]])
+    fresh = sv.quick_update(data)
+    got = fresh["products"][0]
+    assert got["in_stock"] is False and got["price"] == 12345.0
+    assert got["specs"] == first["specs"] and got["name"] == first["name"]
+    assert fresh["scraped_at"] == data["scraped_at"] and fresh["stock_checked_at"]
+    monkeypatch.setattr(sv, "_list_products", lambda session: [raw(p, True) for p in data["products"][1:]])
+    assert sv.quick_update(data) is None

@@ -171,3 +171,9 @@ del { color: #8d8d96; font-size: .88em; margin-right: 4px; }
   .vp-spec { padding: 20px 22px; }
   .vp-list-head h1 { font-size: 56px; }
 }
+
+/* Out of stock: visible, but cannot be picked (agreed with Vision Plus, 10 Dec). */
+.vp-card.is-out .vp-card-img img { opacity: .45; filter: grayscale(.6); }
+.vp-card.is-out .vp-card-price { color: #8a8494; }
+#pickBtn:disabled { background: #d9d4e3; color: #5f5873; border-color: #d9d4e3; cursor: not-allowed; }
+.vp-pick-note { font-size: 13px; color: #b3261e; margin: 8px 0 0; }
