@@ -39,16 +39,48 @@ def shop_product(slug: str, product_id: int):
     return p
 
 
-def _serve_shop():
+def _shop_file(slug: str) -> Path:
+    """partner-shop-<slug>.html when the partner has its own look, else the
+    Vision Plus page the shop started with."""
+    own = FRONTEND_DIR / f"partner-shop-{slug}.html"
+    return own if own.is_file() else SHOP_PAGE
+
+
+def _serve_shop(slug: str = "vision-plus"):
     return FileResponse(
-        SHOP_PAGE, media_type="text/html",
+        _shop_file(slug), media_type="text/html",
         headers={"Cache-Control": "no-cache", "X-Robots-Tag": "noindex, nofollow"},
     )
 
 
+def register_shop_pages(app) -> None:
+    """GET {shop_path} (and a trailing-slash redirect) for every partner whose
+    flow has a shop. Called from app.main after the routers are mounted."""
+    from greenbay_ai_evaluator.partners.config import all_partners
+
+    for cfg in all_partners():
+        shop_path = str((cfg.flow or {}).get("shop_path") or "").rstrip("/")
+        if not shop_path or shop_path == "/vision-plus/shop":  # Vision Plus keeps its routes below
+            continue
+
+        def _make(slug: str, path: str):
+            def _serve():
+                return _serve_shop(slug)
+
+            def _slash(request: Request):
+                q = request.url.query
+                return RedirectResponse(url=path + (f"?{q}" if q else ""), status_code=301)
+
+            return _serve, _slash
+
+        serve, slash = _make(cfg.slug, shop_path)
+        app.add_api_route(shop_path, serve, methods=["GET"], include_in_schema=False)
+        app.add_api_route(shop_path + "/", slash, methods=["GET"], include_in_schema=False)
+
+
 @shop_page_router.get("/vision-plus/shop", include_in_schema=False)
 def vision_plus_shop():
-    return _serve_shop()
+    return _serve_shop("vision-plus")
 
 
 @shop_page_router.get("/vision-plus/shop/", include_in_schema=False)

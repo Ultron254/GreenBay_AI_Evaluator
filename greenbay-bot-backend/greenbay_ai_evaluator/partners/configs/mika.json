@@ -104,6 +104,47 @@
       "allanmatano@greenbay.market",
       "alex@greenbay.market",
       "info@greenbay.market"
+    ],
+    "offer_shown": [
+      "allanmatano@greenbay.market",
+      "alex@greenbay.market",
+      "info@greenbay.market"
+    ],
+    "declined": [
+      "allanmatano@greenbay.market",
+      "alex@greenbay.market",
+      "info@greenbay.market"
+    ],
+    "disputed": [
+      "allanmatano@greenbay.market",
+      "alex@greenbay.market",
+      "info@greenbay.market"
+    ],
+    "selection": [
+      "allanmatano@greenbay.market",
+      "alex@greenbay.market",
+      "info@greenbay.market"
+    ]
+  },
+  "flow": {
+    "always_show_offer": true,
+    "min_photos": 3,
+    "photo_retry_once": true,
+    "decision_buttons": true,
+    "cx_alerts": true,
+    "shop_path": "/mika/shop",
+    "sales_emails": [
+      "gs@dawdagroup.com",
+      "it@dawdagroup.com"
+    ],
+    "portal_code_sha256": "a6ef23ba78722fedc47f9b737fd8ebd12d8eed01f55cd68c04b7418d25e4f431",
+    "portal_email_domains": [
+      "greenbay.market"
+    ],
+    "portal_emails": [
+      "coo@dawdagroup.com",
+      "gs@dawdagroup.com",
+      "it@dawdagroup.com"
     ]
   },
   "theme": {

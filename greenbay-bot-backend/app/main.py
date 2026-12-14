@@ -417,9 +417,12 @@ def create_app() -> FastAPI:
     app.include_router(partner_swap_router, prefix="/tradein", tags=["Partner Trade-In (swap)"])
     app.include_router(partner_page_router, tags=["Partner Trade-In"])
     # Swap-credit shop: public catalogue API and the /vision-plus/shop page.
-    from greenbay_ai_evaluator.partners.shop.router import shop_api_router, shop_page_router
+    from greenbay_ai_evaluator.partners.shop.router import (
+        register_shop_pages, shop_api_router, shop_page_router,
+    )
     app.include_router(shop_api_router, prefix="/tradein", tags=["Partner Shop"])
     app.include_router(shop_page_router, tags=["Partner Shop"])
+    register_shop_pages(app)
     register_partner_pages(app)
     # Listing requests ("List it on GreenBay at my price"): the customer's
     # form and the staff check-in routes. Before the evaluator router so its

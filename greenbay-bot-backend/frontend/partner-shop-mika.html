@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" data-partner="mika" data-name="Mika" data-home="/mika" data-site="https://mikaappliances.com/">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Shop with your swap credit | Mika x GreenBay</title>
+    <meta name="description" content="Pick the Mika appliance you want with your GreenBay swap credit.">
+    <link rel="icon" href="/app/partners/mika/mika-logo-black.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/app/partner-shop.css?v=3">
+</head>
+<body>
+    <div class="vp-mq" role="region" aria-label="Store announcements">
+        <div class="vp-mq-track">
+            <span>Swap your old Mika for credit on a new one</span><span class="sep">&bull;</span>
+            <span>Prices and stock from mikaappliances.com</span><span class="sep">&bull;</span>
+            <span>Pick your new Mika with your GreenBay swap credit</span><span class="sep">&bull;</span>
+        </div>
+    </div>
+
+    <div class="vp-secondary">
+        <div class="vp-container vp-secondary-in">
+            <a href="https://mikaappliances.com/contacts" target="_blank" rel="noopener">Contact Mika</a>
+            <nav aria-label="Account links">
+                <a href="https://mikaappliances.com/" target="_blank" rel="noopener">mikaappliances.com</a>
+                <a href="https://mikaappliances.com/showrooms" target="_blank" rel="noopener">Showrooms</a>
+            </nav>
+        </div>
+    </div>
+
+    <header class="vp-header">
+        <div class="vp-container vp-header-in">
+            <button class="vp-burger" id="menuBtn" type="button" aria-label="Open categories" aria-expanded="false">
+                <span></span><span></span><span></span>
+            </button>
+            <a class="vp-logo" href="/mika/shop" aria-label="Mika shop home">
+                <img src="/app/partners/mika/mika-logo-white.png" alt="Mika" height="32">
+            </a>
+            <nav class="vp-nav" id="catNav" aria-label="Categories"></nav>
+            <form class="vp-search" id="searchForm" role="search">
+                <input type="search" id="q" placeholder="Fridge, cooker, microwave..." aria-label="Search products" autocomplete="off">
+                <button type="submit" aria-label="Search">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                </button>
+            </form>
+        </div>
+    </header>
+
+    <div class="gb-cosign" id="cosign">
+        <div class="vp-container gb-cosign-in">
+            <img src="/app/greenbay-logo.png" alt="GreenBay" height="18">
+            <span>Shopping with your GreenBay swap credit</span>
+            <strong id="creditBadge" hidden></strong>
+        </div>
+    </div>
+
+    <main id="main">
+        <section id="listView">
+            <div class="vp-container">
+                <nav class="vp-crumbs" aria-label="Breadcrumb"><a href="/mika">Mika swap</a> / <span id="crumbCat">Shop</span></nav>
+                <div class="vp-list-head">
+                    <h1 id="listTitle">Shop</h1>
+                    <p class="vp-count" id="resultCount"></p>
+                </div>
+                <div class="vp-chips" id="catChips" role="tablist" aria-label="Filter by category"></div>
+                <div class="vp-subchips" id="subChips" aria-label="Filter by type"></div>
+                <div class="vp-grid" id="grid" aria-live="polite">
+                    <p class="vp-loading">Loading the Mika range...</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="detailView" hidden>
+            <div class="vp-container">
+                <nav class="vp-crumbs" aria-label="Breadcrumb"><a href="#" id="backLink">Shop</a> / <span id="detailCrumb"></span></nav>
+                <div class="vp-pdp">
+                    <div class="vp-gallery">
+                        <div class="vp-gallery-main"><img id="pdpImage" alt=""></div>
+                        <div class="vp-thumbs" id="pdpThumbs"></div>
+                    </div>
+                    <div class="vp-summary">
+                        <p class="vp-pdp-cat" id="pdpCat"></p>
+                        <h1 class="vp-pdp-title" id="pdpName"></h1>
+                        <p class="vp-pdp-model">Model: <span id="pdpModel"></span></p>
+                        <p class="vp-pdp-price" id="pdpPrice"></p>
+                        <p class="vp-stock" id="pdpStock"></p>
+                        <button class="vp-btn vp-btn-primary" id="pickBtn" type="button">This is the one I want</button>
+                        <p class="vp-pick-note" id="pickNote" hidden>Mika is out of this one right now, so it cannot be picked. Choose another item and we will let their team know.</p>
+                        <a class="vp-src" id="pdpSource" target="_blank" rel="noopener">See it on mikaappliances.com</a>
+                        <p class="vp-pdp-intro" id="pdpIntro"></p>
+                        <ul class="vp-highlights" id="pdpHighlights"></ul>
+                    </div>
+                </div>
+                <section class="vp-specs" id="specsWrap">
+                    <h2>Specifications</h2>
+                    <div class="vp-spec-grid" id="pdpSpecs"></div>
+                </section>
+                <section class="vp-specs" id="dimsWrap">
+                    <h2>Dimensions</h2>
+                    <div class="vp-spec-grid" id="pdpDims"></div>
+                </section>
+            </div>
+        </section>
+    </main>
+
+    <div class="vp-modal" id="confirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
+        <div class="vp-modal-card">
+            <button class="vp-modal-x" id="confirmClose" type="button" aria-label="Close">&times;</button>
+            <h2 id="confirmTitle">Confirm your pick</h2>
+            <div class="vp-confirm-item">
+                <img id="cImage" alt="">
+                <div>
+                    <p class="vp-confirm-name" id="cName"></p>
+                    <p class="vp-confirm-model">Model: <span id="cModel"></span></p>
+                    <p class="vp-confirm-price" id="cPrice"></p>
+                </div>
+            </div>
+            <div id="cWithRef">
+                <p class="vp-confirm-credit">Your swap credit: <strong id="cCredit">pending</strong></p>
+                <p class="vp-confirm-note">Reference <span id="cRef"></span>. We send this pick to Mika with your swap.</p>
+                <p class="vp-confirm-err" id="cErr" hidden></p>
+                <button class="vp-btn vp-btn-primary" id="confirmBtn" type="button">Confirm my pick</button>
+            </div>
+            <div id="cNoRef" hidden>
+                <p class="vp-confirm-note">Value your old Mika first to get credit. We will keep this pick for you.</p>
+                <a class="vp-btn vp-btn-primary" href="/mika#value">Value my old Mika</a>
+            </div>
+            <button class="vp-btn vp-btn-ghost" id="confirmCancel" type="button">Keep browsing</button>
+        </div>
+    </div>
+
+    <footer class="vp-footer">
+        <div class="vp-container vp-footer-in">
+            <img src="/app/partners/mika/mika-logo-white.png" alt="Mika" height="26">
+            <p>Prices and stock are taken from mikaappliances.com and checked every hour. Last checked <span id="scrapedAt">recently</span>.</p>
+            <p>Ideal Appliances Ltd (Mika), in partnership with GreenBay.</p>
+        </div>
+    </footer>
+
+    <script src="/app/partner-shop.js?v=3"></script>
+</body>
+</html>

@@ -262,7 +262,7 @@ def partner_selection(slug: str, body: dict | None = Body(default=None), db: Ses
         raise HTTPException(422, "product is required")
     if catalogued is not None and not _in_stock_now(cfg.slug, product_id):
         # Agreed with Vision Plus on 10 Dec: no picks of out-of-stock items.
-        raise HTTPException(409, "This product is out of stock at Vision Plus right now. Please pick another one.")
+        raise HTTPException(409, f"This product is out of stock at {cfg.name} right now. Please pick another one.")
     product = _clean_product(source, product_id, cfg.currency)
     if not product.get("name") and not product.get("model"):
         raise HTTPException(422, "product name or model is required")
@@ -322,14 +322,16 @@ _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$")
 
 def portal_email_ok(cfg: PartnerConfig | None, email: str | None) -> bool:
     """The team portal opens only for a work email at an allowed domain
-    (flow.portal_email_domains) or a listed sales address. There is no code
+    (flow.portal_email_domains), a named address (flow.portal_emails) or a
+    listed sales address. There is no code
     sent to the inbox: this keeps out anyone who only has the link."""
     e = (email or "").strip().lower()
     m = _EMAIL_RE.match(e)
     if cfg is None or not m:
         return False
     domains = {str(d).strip().lower().lstrip("@") for d in (flow(cfg, "portal_email_domains") or []) if d}
-    listed = {str(r).strip().lower() for r in (flow(cfg, "sales_emails") or [])}
+    listed = {str(r).strip().lower() for r in
+              list(flow(cfg, "sales_emails") or []) + list(flow(cfg, "portal_emails") or [])}
     return m.group(1) in domains or e in listed
 
 

@@ -1,6 +1,7 @@
-/* Vision Plus team pipeline. Reads the access code from the last path
-   segment (/vision-plus/team/{code}) and renders
-   GET /tradein/partners/vision-plus/team/{code}/pipeline?days=N.
+/* Partner team pipeline (Vision Plus, Mika). The partner comes from
+   <html data-partner data-name data-email-hint>; the access code from the
+   last path segment (/{partner}/team/{code}). Renders
+   GET /tradein/partners/{partner}/team/{code}/pipeline?days=N.
    No analytics, no storage of customer data. */
 (function () {
   'use strict';
@@ -14,7 +15,11 @@
   var state = { days: 90, filter: 'all', q: '', data: null, timer: null, busy: false, sig: '', email: '' };
 
   // Work-email sign-in. Only the email is kept on this device, never customer data.
-  var EMAIL_KEY = 'gb_vp_team_email';
+  var ROOT = document.documentElement.dataset;
+  var SLUG = ROOT.partner || 'vision-plus';
+  var NAME = ROOT.name || 'Vision Plus';
+  var EMAIL_HINT = ROOT.emailHint || 'name@kil.africa';
+  var EMAIL_KEY = SLUG === 'vision-plus' ? 'gb_vp_team_email' : 'gb_team_email_' + SLUG;
   try { state.email = localStorage.getItem(EMAIL_KEY) || ''; } catch (e) { /* private mode */ }
   function rememberEmail(e) {
     state.email = e || '';
@@ -103,7 +108,7 @@
 
   // ---------- data ----------
   function api() {
-    return '/tradein/partners/vision-plus/team/' + encodeURIComponent(code) + '/pipeline?days=' + state.days;
+    return '/tradein/partners/' + SLUG + '/team/' + encodeURIComponent(code) + '/pipeline?days=' + state.days;
   }
 
   function load() {
@@ -170,7 +175,7 @@
       ['Offers shown', num(s.offers_shown), ''],
       ['Accepted', num(s.accepted), 'ok'],
       ['Declined or disputed', num((s.declined || 0) + (s.disputed || 0)), ''],
-      ['Picked a Vision Plus item', num(s.items_picked), 'accent'],
+      ['Picked a ' + NAME + ' item', num(s.items_picked), 'accent'],
       ['Credit pending', kes(s.credit_pending_total || 0), ''],
       ['Credit issued', kes(s.credit_issued_total || 0), 'ok']
     ];
@@ -218,7 +223,7 @@
     $('count').textContent = items.length === all.length ? '(' + all.length + ')' : '(' + items.length + ' of ' + all.length + ')';
     if (!all.length) {
       $('rows').innerHTML = '<div class="t-state"><p class="t-state-title">No customers in the last ' + state.days + ' days</p>' +
-        '<p>When a customer checks an appliance through the Vision Plus swap page, they will show up here.</p></div>';
+        '<p>When a customer checks an appliance through the ' + NAME + ' swap page, they will show up here.</p></div>';
       return;
     }
     if (!items.length) {
@@ -298,7 +303,7 @@
         '</section>' +
         '<section class="t-block"><h4>Wants to buy</h4>' +
           (want ? '<p class="t-strong">' + esc(want) + '</p>' : '<p class="t-muted">Not said yet</p>') +
-          (sel ? '<p class="t-small t-picked">Picked this Vision Plus item</p>' + selHtml : '') +
+          (sel ? '<p class="t-small t-picked">Picked this ' + NAME + ' item</p>' + selHtml : '') +
         '</section>' +
       '</div>' +
     '</article>';
@@ -436,12 +441,12 @@
     ev.preventDefault();
     var email = $('si-email').value.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-      $('si-err').textContent = 'Enter your work email, for example name@kil.africa.';
+      $('si-err').textContent = 'Enter your work email, for example ' + EMAIL_HINT + '.';
       $('si-err').hidden = false;
       return;
     }
     $('si-go').disabled = true;
-    fetch('/tradein/partners/vision-plus/team/' + encodeURIComponent(code) + '/signin', {
+    fetch('/tradein/partners/' + SLUG + '/team/' + encodeURIComponent(code) + '/signin', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ email: email }), cache: 'no-store', credentials: 'same-origin'
     }).then(function (r) {

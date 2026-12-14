@@ -110,3 +110,54 @@ def test_quick_update_moves_only_price_and_stock(monkeypatch):
     assert fresh["scraped_at"] == data["scraped_at"] and fresh["stock_checked_at"]
     monkeypatch.setattr(sv, "_list_products", lambda session: [raw(p, True) for p in data["products"][1:]])
     assert sv.quick_update(data) is None
+
+
+# ---------------------------------------------------------------------------
+# Mika (mikaappliances.com, public GraphQL)
+# ---------------------------------------------------------------------------
+def _mika_raw(**kw):
+    raw = {
+        "id": None, "name": "MIKA Chest Freezer, 280L", "slug": "mika-chest-freezer-280l-HAFRMI038",
+        "sku": "MCF280ADG(MCF300SG)", "status": "publish", "stock_quantity": 12,
+        "regular_price": 74995, "sale_price": 66995, "date_on_sale_from": "2026-01-01", "date_on_sale_to": "2099-01-31",
+        "warranty_period": "2 Years", "collection": "RUBY",
+        "categories": [{"name": "lda"}, {"name": "freezers"}, {"name": "chest-freezers"}],
+        "images": [{"src": "https://media.mikaappliances.com/x.png"}],
+        "short_description": "<ul><li><strong>Turbo Freeze</strong> - rapid cooling</li>"
+                             "<li>Net capacity: 280Litres</li><li>Product Dimensions (MM): 1100 x 612 x 890</li></ul>",
+        "meta_data": [{"key": "item_code", "value": "HAFRMI038"}],
+    }
+    raw.update(kw)
+    return raw
+
+
+def test_mika_product_record():
+    from greenbay_ai_evaluator.partners.shop import scrape_mika as m
+
+    p = m._product(_mika_raw())
+    assert p["id"] == m.product_id(_mika_raw(name="Renamed")) and p["item_code"] == "HAFRMI038"
+    assert p["price"] == 66995 and p["was_price"] == 74995 and p["on_sale"] and p["in_stock"]
+    assert [c["slug"] for c in p["categories"]] == ["freezers"]
+    labels = {s["label"]: s["value"] for s in p["specs"]}
+    assert labels["Model"] == "MCF280ADG(MCF300SG)" and labels["Net capacity"] == "280Litres"
+    assert "Turbo Freeze" not in labels and p["highlights"][0]["label"] == "Turbo Freeze"
+    assert p["dimensions"] == [{"label": "Product Dimensions (MM)", "value": "1100 x 612 x 890"}]
+    assert p["url"] == "https://mikaappliances.com/product/mika-chest-freezer-280l-HAFRMI038"
+    expired = m._product(_mika_raw(date_on_sale_to="2020-01-01", stock_quantity=0))
+    assert expired["price"] == 74995 and expired["was_price"] is None and not expired["in_stock"]
+
+
+def test_mika_quick_update_moves_only_price_and_stock(monkeypatch):
+    from greenbay_ai_evaluator.partners.shop import scrape_mika as m
+
+    data = {"scraped_at": "2026-12-14T00:00:00+00:00", "products": [m._product(_mika_raw())]}
+    live = {"lda": [{"slug": "mika-chest-freezer-280l-HAFRMI038", "stock_quantity": 0,
+                     "regular_price": 79995, "sale_price": None}]}
+    monkeypatch.setattr(m, "_gql", lambda session, q, v: {"category": live.get(v["category"], [])})
+    monkeypatch.setattr(m.time, "sleep", lambda s: None)
+    out = m.quick_update(data)
+    p = out["products"][0]
+    assert p["price"] == 79995 and not p["in_stock"] and p["specs"] == data["products"][0]["specs"]
+    assert out["scraped_at"] == data["scraped_at"] and out["stock_checked_at"]
+    live["lda"] = []  # a product gone from the listing: a full read is needed
+    assert m.quick_update(data) is None

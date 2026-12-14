@@ -231,3 +231,17 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .t-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .t-si-row .t-btn { background: var(--accent); color: #fff; }
 .t-si-row .t-btn:hover { background: #3a2577; }
+
+/* Mika: black band, stone paper (configs/mika.json theme). */
+[data-partner="mika"] {
+  --band: #111111;
+  --band-deep: #000000;
+  --ink: #111111;
+  --paper: #F4F2ED;
+  --stone: #E8E4DB;
+  --line: #D6D0C4;
+  --muted: #59554D;
+  --on-band-muted: #BDB7AB;
+  --accent: #111111;
+}
+[data-partner="mika"] .t-si-row .t-btn:hover { background: #2B2B2B; }

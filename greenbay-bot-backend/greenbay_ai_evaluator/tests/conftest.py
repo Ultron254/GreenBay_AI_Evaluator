@@ -22,3 +22,13 @@ PRICING_DEFAULTS = {
 def pricing_switches_at_their_defaults(monkeypatch):
     for name, value in PRICING_DEFAULTS.items():
         monkeypatch.setenv(name, value)
+
+
+@pytest.fixture
+def plain_mika(monkeypatch):
+    """Mika with no swap flow: the plain partner path (no figure on review,
+    credit only on an automatic accept). Mika has had the Vision Plus flow
+    since 14 Dec 2026; these tests keep the plain path covered."""
+    from greenbay_ai_evaluator.partners.config import get_partner
+
+    monkeypatch.setattr(get_partner("mika"), "flow", {})

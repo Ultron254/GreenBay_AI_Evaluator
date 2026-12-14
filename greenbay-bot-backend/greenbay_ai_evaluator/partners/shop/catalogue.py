@@ -22,8 +22,11 @@ logger = logging.getLogger(__name__)
 BUNDLED_DIR = Path(__file__).resolve().parent / "data"
 REFRESH_SECONDS = 24 * 3600
 
-# slug -> scraper module function; only Vision Plus for now.
-SCRAPERS = {"vision-plus": "greenbay_ai_evaluator.partners.shop.scrape_visionplus"}
+# slug -> the module that reads that partner's site.
+SCRAPERS = {
+    "vision-plus": "greenbay_ai_evaluator.partners.shop.scrape_visionplus",
+    "mika": "greenbay_ai_evaluator.partners.shop.scrape_mika",
+}
 
 _cache: dict[str, tuple[float, str, dict]] = {}
 
@@ -116,6 +119,24 @@ MENUS = {
         ("Digital IT", "digital-it", ["digital-it"]),
         ("Accessories", "accessories", ["accessories", "bb2bbm"]),
     ],
+    # Mika files products by type (scrape_mika); these are its groups.
+    "mika": [
+        ("Fridges & Freezers", "fridges-freezers",
+         ["fridges", "freezers", "showcase-chillers", "back-bar-chillers", "wine-chillers", "ice-makers"]),
+        ("Cooking", "cooking",
+         ["standing-cookers", "built-in-ovens", "built-in-hobs", "hoods", "built-in-microwaves", "dishwarmers",
+          "microwave-ovens", "gas-stoves", "commercial-microwaves", "portable-cookers", "smart-pressure-cookers",
+          "lpg-gas-pipes"]),
+        ("Laundry & Dishwashers", "laundry",
+         ["washing-machines", "dryers", "dishwashers", "built-in-dishwasher", "irons", "garment-steamers",
+          "nano-ionic-steamers", "nano-ionic-steamer-accessories"]),
+        ("Water Dispensers", "water-dispensers", ["water-dispensers"]),
+        ("Small Kitchen", "small-kitchen",
+         ["kettles", "blenders", "air-fryers", "toasters", "juicers", "mixers", "sandwich-makers", "coffee-makers",
+          "food-processors", "milk-frothers", "salad-makers", "cup-holders"]),
+        ("Fans, Heaters & AC", "seasonal", ["fans", "heaters", "air-conditioners", "air-conditioners-accessories"]),
+        ("Power Protection", "power-protection", ["power-protection-devices"]),
+    ],
 }
 
 
@@ -196,7 +217,7 @@ def refresh_now(slug: str) -> bool:
 
 
 def refresh_stock(slug: str) -> bool | None:
-    """Blocking: prices and stock only (one request). Returns None when the
+    """Blocking: prices and stock only (a few requests). Returns None when the
     product set changed and a full scrape is needed. Never raises."""
     import importlib
 

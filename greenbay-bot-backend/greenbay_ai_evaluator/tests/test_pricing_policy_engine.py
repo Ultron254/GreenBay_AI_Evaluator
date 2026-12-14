@@ -891,6 +891,7 @@ class TestReviewContract:
         # label it used to carry is gone (tests/test_market_parity.py).
         assert "Preliminary estimate" not in app_js
 
+    @pytest.mark.usefixtures("plain_mika")
     def test_a_partner_page_shows_no_credit_figure_on_review(self, policy):
         mika = get_partner("mika")
         review = run(policy, brand="Mika", age_years=8)

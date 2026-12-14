@@ -177,3 +177,22 @@ del { color: #8d8d96; font-size: .88em; margin-right: 4px; }
 .vp-card.is-out .vp-card-price { color: #8a8494; }
 #pickBtn:disabled { background: #d9d4e3; color: #5f5873; border-color: #d9d4e3; cursor: not-allowed; }
 .vp-pick-note { font-size: 13px; color: #b3261e; margin: 8px 0 0; }
+
+/* ---------- Mika: black and stone, like mikaappliances.com ---------- */
+[data-partner="mika"] {
+  --vp-purple: #111111;
+  --vp-purple-2: #2b2b2b;
+  --vp-deep: #111111;
+  --vp-ink: #111111;
+  --vp-header: #111111;
+  --vp-pink: #0B6E40;
+  --vp-bg: #F4F2ED;
+  --vp-line: #D6D0C4;
+  --font: 'Figtree', 'Poppins', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+}
+[data-partner="mika"] .vp-mq,
+[data-partner="mika"] .gb-cosign { background: #F4F2ED; border-bottom-color: #E8E4DB; }
+[data-partner="mika"] .vp-chips button.on { background: #111111; }
+[data-partner="mika"] .vp-stock.in { color: #0B6E40; }
+[data-partner="mika"] #pickBtn:disabled { background: #E8E4DB; color: #59554D; border-color: #E8E4DB; }
+[data-partner="mika"] .vp-save { background: #0B6E40; }

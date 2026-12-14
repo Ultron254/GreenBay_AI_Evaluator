@@ -36,6 +36,11 @@ VPLUS = get_partner("vision-plus")
 # helpers
 # ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
+def _plain_mika(plain_mika):
+    """This file covers the plain partner path, which Mika used to be."""
+
+
+@pytest.fixture(autouse=True)
 def sent_emails(monkeypatch):
     """No test ever sends an email: partner notifications are recorded here."""
     import greenbay_ai_evaluator.services.email_service as email

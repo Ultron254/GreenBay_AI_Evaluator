@@ -1,6 +1,7 @@
-"""Vision Plus swap flow (cfg.flow): always show a figure, record the
-customer's decision, the shop selection, the team pipeline. Mika (no flow
-block) must behave exactly as before.
+"""Partner swap flow (cfg.flow), Vision Plus since 10 Dec and Mika since
+14 Dec 2026: always show a figure, record the customer's decision, the shop
+selection, the team pipeline. A partner with no flow block (the plain_mika
+fixture) must behave exactly as before.
 """
 
 from __future__ import annotations
@@ -26,8 +27,8 @@ def team_code(monkeypatch):
     """The real code is private; tests use their own and its hash."""
     import hashlib
 
-    monkeypatch.setitem(get_partner("vision-plus").flow, "portal_code_sha256",
-                        hashlib.sha256(b"team-test-1").hexdigest())
+    for slug, code in (("vision-plus", b"team-test-1"), ("mika", b"mika-test-1")):
+        monkeypatch.setitem(get_partner(slug).flow, "portal_code_sha256", hashlib.sha256(code).hexdigest())
 
 
 @pytest.fixture(autouse=True)
@@ -48,9 +49,10 @@ def inline(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_live_stock(monkeypatch):
     """Never call visionplus.co.ke from tests: the catalogue's stock stands."""
-    from greenbay_ai_evaluator.partners.shop import scrape_visionplus
+    from greenbay_ai_evaluator.partners.shop import scrape_mika, scrape_visionplus
 
     monkeypatch.setattr(scrape_visionplus, "live_stock", lambda product_id: None)
+    monkeypatch.setattr(scrape_mika, "live_stock", lambda product_id: None)
 
 
 @pytest.fixture
@@ -71,18 +73,22 @@ def _vp(**kw):
 # ---------------------------------------------------------------------------
 # config and rules
 # ---------------------------------------------------------------------------
-def test_flow_flags_are_vision_plus_only_and_private_keys_stay_private():
-    assert VPLUS.flow["always_show_offer"] is True and VPLUS.flow["min_photos"] == 3
-    assert MIKA.flow == {}
-    pub = public_config(VPLUS)["flow"]
-    assert "portal_code_sha256" not in pub and "portal_code" not in pub and "sales_emails" not in pub
-    assert pub["shop_path"] == "/vision-plus/shop"
-    assert public_config(MIKA)["flow"] == {}
-    for ev in ("offer_shown", "declined", "disputed", "selection"):
-        assert VPLUS.notify[ev]
+def test_flow_flags_and_private_keys_stay_private():
+    for cfg, shop in ((VPLUS, "/vision-plus/shop"), (MIKA, "/mika/shop")):
+        assert cfg.flow["always_show_offer"] is True and cfg.flow["min_photos"] == 3
+        pub = public_config(cfg)["flow"]
+        for private in ("portal_code_sha256", "portal_code", "sales_emails", "portal_email_domains", "portal_emails"):
+            assert private not in pub
+        assert pub["shop_path"] == shop
+        for ev in ("offer_shown", "declined", "disputed", "selection"):
+            assert cfg.notify[ev]
 
 
-def test_review_still_gets_a_figure_with_the_flag_and_not_without():
+def test_plain_partner_has_no_flow(plain_mika):
+    assert MIKA.flow == {} and public_config(MIKA)["flow"] == {}
+
+
+def test_review_still_gets_a_figure_with_the_flag_and_not_without(plain_mika):
     kw = dict(decision="review", opening_offer=None, age_years=3, risk_score=90)
     assert rules.credit_offer(MIKA, **kw) is None
     assert rules.credit_offer(VPLUS, **kw) == VPLUS.credit.floor
@@ -92,7 +98,7 @@ def test_review_still_gets_a_figure_with_the_flag_and_not_without():
     assert rules.credit_offer(VPLUS, decision="redirect_to_agents", opening_offer=0, age_years=3, risk_score=None) == 500
 
 
-def test_recipients_add_cx_for_vision_plus_and_sales_for_selection(monkeypatch):
+def test_recipients_add_cx_for_vision_plus_and_sales_for_selection(monkeypatch, plain_mika):
     from app.config import get_settings
 
     monkeypatch.setattr(get_settings(), "cx_team_emails_ke", "cx1@greenbay.market, cx2@greenbay.market")
@@ -113,7 +119,7 @@ def test_review_on_vision_plus_shows_an_offer_and_emails_cx(db, kenya, sent_emai
     assert any("Offer shown" in s for s in subjects)
 
 
-def test_mika_review_unchanged(db, kenya, sent_emails):  # noqa: F811
+def test_plain_partner_review_unchanged(db, kenya, sent_emails, plain_mika):  # noqa: F811
     out = router.evaluate_trade_in(_req(partner={"slug": "mika"}), db)
     # No offer_shown email, no decision recorded, accept still works as before.
     assert not sent_emails
@@ -223,6 +229,8 @@ def test_team_page_route_checks_the_code():
     r = c.get("/vision-plus/team/team-test-1")
     assert r.status_code == 200 and r.headers["X-Robots-Tag"].startswith("noindex")
     assert c.get("/mika/team/team-test-1").status_code == 404
+    mika = c.get("/mika/team/mika-test-1")
+    assert mika.status_code == 200 and 'data-partner="mika"' in mika.text and "Vision Plus" not in mika.text
 
 
 def test_vision_plus_accept_on_a_review_item_is_not_refused(db, kenya, sent_emails, monkeypatch):  # noqa: F811
@@ -308,3 +316,59 @@ def test_partner_sees_the_model_number_without_reading_notes(db, kenya, client):
     subj_s, text_s, _ = notify.build("accepted", s)
     assert "rating label" not in subj_p and "rating label" not in text_p and "VPSC3150B" in subj_p
     assert "rating label" in text_s  # GreenBay staff keep the full note
+
+
+# ---------------------------------------------------------------------------
+# Mika (14 Dec 2026): the same flow, its own shop, portal and people
+# ---------------------------------------------------------------------------
+def test_mika_portal_opens_only_for_the_named_people(client):
+    """Allan named three Dawda Group addresses; GreenBay staff can open it too."""
+    url = "/tradein/partners/mika/team/mika-test-1"
+    for ok in ("coo@dawdagroup.com", "GS@dawdagroup.com", "it@dawdagroup.com", "cx@greenbay.market"):
+        assert client.post(url + "/signin", json={"email": ok}).status_code == 200
+    for bad in ("ceo@dawdagroup.com", "sales@kil.africa", "someone@gmail.com"):
+        assert client.post(url + "/signin", json={"email": bad}).status_code == 403
+    assert client.post("/tradein/partners/mika/team/team-test-1/signin",
+                       json={"email": "gs@dawdagroup.com"}).status_code == 404
+    assert client.get(url + "/pipeline").status_code == 401
+    assert client.get(url + "/pipeline", headers={"X-Portal-Email": "it@dawdagroup.com"}).status_code == 200
+
+
+def test_mika_alerts_go_to_the_named_people(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "cx_team_emails_ke", "cx1@greenbay.market")
+    picked = notify.recipients("selection", "mika")
+    assert "gs@dawdagroup.com" in picked and "it@dawdagroup.com" in picked and "cx1@greenbay.market" in picked
+    assert "sales@kil.africa" not in picked
+    assert "gs@dawdagroup.com" not in notify.recipients("offer_shown", "mika")
+    assert notify.partner_team_emails("mika") >= {"gs@dawdagroup.com", "it@dawdagroup.com"}
+
+
+def test_mika_review_shows_a_figure_and_accept_opens_credit(db, kenya, client, sent_emails):  # noqa: F811
+    out = router.evaluate_trade_in(_req(partner={"slug": "mika"}), db)
+    assert out.partner and isinstance(out.partner["credit_offer"], float)
+    assert any("Offer shown" in s for s, *_ in sent_emails)
+    res = router.accept_offer(out.session_id, {"accepted_amount": out.partner["credit_offer"]}, db)
+    credit = db.query(PartnerCredit).filter_by(valuation_session_id=out.session_id).one()
+    assert credit.status == ledger.ACCEPTED and res.reference == credit.reference
+    body = client.get(f"/tradein/partners/mika/swap/{credit.reference}").json()
+    assert body["decision"] == "accepted" and "customer_phone" not in body
+
+
+def test_mika_shop_page_and_catalogue():
+    from greenbay_ai_evaluator.partners.shop import catalogue
+    from greenbay_ai_evaluator.partners.shop.router import register_shop_pages, shop_api_router
+
+    app = FastAPI()
+    app.include_router(shop_api_router, prefix="/tradein")
+    register_shop_pages(app)
+    c = TestClient(app)
+    page = c.get("/mika/shop")
+    assert page.status_code == 200 and 'data-partner="mika"' in page.text and "Vision Plus" not in page.text
+    assert c.get("/mika/shop/?ref=MK-1", follow_redirects=False).headers["location"] == "/mika/shop?ref=MK-1"
+    data = c.get("/tradein/partners/mika/shop/products").json()
+    assert len(data["products"]) >= 100 and data["menu"]
+    p = data["products"][0]
+    assert p["url"].startswith("https://mikaappliances.com/product/") and p["price"] and "in_stock" in p
+    assert catalogue.get_product("mika", p["id"])["name"] == p["name"]

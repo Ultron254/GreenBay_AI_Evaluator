@@ -81,11 +81,11 @@ def _team_page(slug: str):
 
         if not check_portal_code(get_partner(slug), code):
             raise HTTPException(404, "Not found")
-        f = pages.FRONTEND_DIR / "partner-team.html" if hasattr(pages, "FRONTEND_DIR") else None
-        if f is None:
-            from pathlib import Path
+        from pathlib import Path
 
-            f = Path(__file__).resolve().parents[2] / "frontend" / "partner-team.html"
+        front = Path(__file__).resolve().parents[2] / "frontend"
+        own = front / f"partner-team-{slug}.html"  # the partner's own look, when it has one
+        f = own if own.is_file() else front / "partner-team.html"
         html = f.read_text(encoding="utf-8") if f.is_file() else _TEAM_PLACEHOLDER
         return HTMLResponse(html, headers=_TEAM_HEADERS)
 

@@ -432,6 +432,7 @@ class TestOtherRoadsToAPerson:
         assert not shown("negotiate", 79.9) and not shown("review", 97) and not shown("reject", 90)
         assert not shown("redirect_to_agents", 90) and not shown(None, None) and not shown("accepted", 90)
 
+    @pytest.mark.usefixtures("plain_mika")
     def test_a_partner_review_still_shows_no_figure_and_cannot_be_accepted(self, db, world):  # noqa: F811
         from greenbay_ai_evaluator.tests.test_partners import _req as partner_req
 

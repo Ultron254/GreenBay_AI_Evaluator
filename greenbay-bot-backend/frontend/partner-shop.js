@@ -1,10 +1,15 @@
-/* Vision Plus swap-credit shop: list, filter, product detail, pick. */
+/* Partner swap-credit shop: list, filter, product detail, pick.
+   The partner comes from <html data-partner data-name data-home data-site>. */
 (function () {
   'use strict';
 
-  var SLUG = 'vision-plus';
+  var ROOT = document.documentElement.dataset;
+  var SLUG = ROOT.partner || 'vision-plus';
+  var NAME = ROOT.name || 'Vision Plus';
+  var HOME = ROOT.home || '/' + SLUG;
+  var SITE = ROOT.site || 'https://visionplus.co.ke/shop/';
   var API = '/tradein/partners/' + SLUG;
-  var PICK_KEY = 'gb_vp_pick';
+  var PICK_KEY = SLUG === 'vision-plus' ? 'gb_vp_pick' : 'gb_pick_' + SLUG;
   var SYNONYMS = {
     fridge: ['refrigerator', 'freezer'], fridges: ['refrigerator', 'freezer'], tv: ['television', ' tv'],
     tvs: ['television', ' tv'], telly: ['television'], speaker: ['sound', 'speaker', 'audio'],
@@ -138,12 +143,12 @@
     $('specsWrap').hidden = !specs.length;
     $('pdpDims').innerHTML = specGrid(p.dimensions || []);
     $('dimsWrap').hidden = !(p.dimensions || []).length;
-    $('pdpSource').href = p.url || 'https://visionplus.co.ke/shop/';
+    $('pdpSource').href = p.url || SITE;
     var pick = $('pickBtn');
     pick.disabled = !p.in_stock;
     pick.textContent = p.in_stock ? 'This is the one I want' : 'Out of stock, please pick another';
     $('pickNote').hidden = !!p.in_stock;
-    document.title = p.name + ' | Vision Plus x GreenBay';
+    document.title = p.name + ' | ' + NAME + ' x GreenBay';
     window.scrollTo(0, 0);
     if (cat) { /* keep list filter so "back" returns to the same place */ }
   }
@@ -152,7 +157,7 @@
     state.current = null;
     $('detailView').hidden = true;
     $('listView').hidden = false;
-    document.title = 'Shop with your swap credit | Vision Plus x GreenBay';
+    document.title = 'Shop with your swap credit | ' + NAME + ' x GreenBay';
   }
 
   function route() {
@@ -210,7 +215,7 @@
           // Sold out since the page loaded: mark it and block the pick.
           p.in_stock = false;
           p.stock_status = 'Out of stock';
-          var e = new Error(j.detail || 'This product is out of stock at Vision Plus right now. Please pick another one.');
+          var e = new Error(j.detail || 'This product is out of stock at ' + NAME + ' right now. Please pick another one.');
           e.soldOut = true;
           throw e;
         }
@@ -219,7 +224,7 @@
       });
     }).then(function (j) {
       try { sessionStorage.setItem(PICK_KEY, String(p.id)); } catch (e) { /* ignore */ }
-      window.location.href = '/vision-plus?ref=' + encodeURIComponent(j.reference || REF) + '&picked=1';
+      window.location.href = HOME + '?ref=' + encodeURIComponent(j.reference || REF) + '&picked=1';
     }).catch(function (e) {
       $('cErr').textContent = (typeof e.message === 'string' ? e.message : 'We could not save your pick.') + (e.soldOut ? '' : ' Please try again.');
       $('cErr').hidden = false;
@@ -308,7 +313,7 @@
       renderList();
       route();
     }).catch(function () {
-      $('grid').innerHTML = '<p class="vp-empty">The Vision Plus range could not load just now. Please refresh in a moment.</p>';
+      $('grid').innerHTML = '<p class="vp-empty">The ' + NAME + ' range could not load just now. Please refresh in a moment.</p>';
     });
   }
 

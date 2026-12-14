@@ -397,6 +397,7 @@ class TestPartnerPages:
         assert n.decision == "negotiate" and n.condition_grade == "N"
         assert n.partner["credit_offer"] == n.opening_offer > b.partner["credit_offer"]
 
+    @pytest.mark.usefixtures("plain_mika")
     def test_the_credit_rules_are_unchanged(self, db, verified_price):  # noqa: F811
         # 12 years and over: the nominal KES 500, whatever the engine says.
         old = router.evaluate_trade_in(
