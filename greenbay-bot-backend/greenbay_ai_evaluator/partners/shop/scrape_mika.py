@@ -181,6 +181,26 @@ def product_id(raw: dict) -> int:
     return zlib.crc32(item_code(raw).encode("utf-8")) & 0x7FFFFFFF
 
 
+_OLD_UPLOAD = re.compile(r"^https?://(?:www\.)?mikaappliances\.com/wp-content/uploads/(?:[^/]+/)*([^/?#]+)$", re.I)
+MEDIA = "https://media.mikaappliances.com/file/linesman/product-image/"
+
+
+def _image_url(src: str) -> str:
+    """Older records point at mikaappliances.com/wp-content/uploads/..., which
+    now returns the site's web page, not a picture; the same file is on
+    Mika's media host."""
+    m = _OLD_UPLOAD.match(src or "")
+    return MEDIA + m.group(1) if m else src
+
+
+def _is_image(session: requests.Session, url: str) -> bool:
+    try:
+        r = session.head(url, timeout=10, allow_redirects=True)
+        return r.ok and r.headers.get("content-type", "").startswith("image/")
+    except requests.RequestException:
+        return False
+
+
 def _product(raw: dict) -> dict:
     names = [c.get("name") for c in raw.get("categories") or [] if isinstance(c, dict) and c.get("name")]
     # The product's type, below Mika's lda/sda/mda roots (one level: the
@@ -200,7 +220,9 @@ def _product(raw: dict) -> dict:
         if m:
             specs.append({"label": m.group(1).strip(), "value": m.group(2).strip()})
     dims = [x for x in specs if re.search(r"dimension|size|weight", x["label"], re.I)]
-    images = [i["src"] for i in raw.get("images") or [] if i.get("src")]
+    srcs = [i["src"] for i in raw.get("images") or [] if isinstance(i, dict) and i.get("src")]
+    images = [_image_url(u) for u in srcs]
+    moved = [_image_url(u) for u in srcs if _image_url(u) != u]
     return {
         "id": product_id(raw),
         "item_code": item_code(raw),
@@ -221,6 +243,7 @@ def _product(raw: dict) -> dict:
         "specs": specs,
         "dimensions": dims,
         "tags": [str(raw["collection"])] if raw.get("collection") else [],
+        "_moved_images": moved,
     }
 
 
@@ -261,6 +284,18 @@ def scrape() -> dict:
                 products.append(item)
             except Exception as e:  # noqa: BLE001  one odd record never sinks the read
                 logger.warning(f"Mika product skipped {slug}: {e}")
+    # Keep only photos that load: links moved off the old uploads folder are
+    # checked once per read (Mika's own media links are trusted).
+    for item in products:
+        moved = item.pop("_moved_images", [])
+        bad = set()
+        for u in moved:
+            time.sleep(DELAY / 2)
+            if not _is_image(session, u):
+                bad.add(u)
+        if bad:
+            item["gallery"] = [u for u in item["gallery"] if u not in bad]
+            item["image"] = item["thumbnail"] = (item["gallery"][0] if item["gallery"] else None)
     return {
         "scraped_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "source": SOURCE,

@@ -1,5 +1,5 @@
 {
- "scraped_at": "2026-12-14T00:55:39+00:00",
+ "scraped_at": "2026-12-14T06:36:41+00:00",
  "source": "https://mikaappliances.com",
  "platform": "Meteor storefront, public GraphQL (/graphql)",
  "categories": [
@@ -558,10 +558,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-box-fan-16-turbo-black-HAFAMI041",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MFB1610.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MFB1610.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MFB1610.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MFB1610.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MFB1610.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MFB1610.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -639,10 +639,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-stand-fan-16-black-silver-HAFAMI033",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MFS1624.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MFS1624.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MFS1624.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MFS1624.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MFS1624.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MFS1624.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -728,10 +728,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-box-fan-12-square-light-dark-grey-HAFAMI020",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MFB1212.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MFB1212.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MFB1212.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MFB1212.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MFB1212.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MFB1212.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -813,10 +813,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-stand-fan-16-black-silver-HAFAMI018",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MFS1621.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MFS1621.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MFS1621.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MFS1621.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MFS1621.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MFS1621.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -1349,11 +1349,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-air-conditioner-12000btu-white-HAAIWH008",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MAC12SPL5.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MAC12SPL5.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MAC12SPL5.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MAC12SPL5.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MAC12SPL5.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MAC12SPL5-erc.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MAC12SPL5.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MAC12SPL5-erc.jpg",
     "https://media.mikaappliances.com/file/linesman/product-image/MAC12SP11  Dimensions-1.png"
    ],
    "summary": "",
@@ -1783,10 +1783,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-juicer-600w-stainless-steel-HAJCMI002",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/03/MJR401X.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/03/MJR401X.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MJR401X.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MJR401X.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/03/MJR401X.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/MJR401X.png"
    ],
    "summary": "",
    "highlights": [
@@ -1872,8 +1872,8 @@
    "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MST905G2WEF10HI.png",
    "gallery": [
     "https://media.mikaappliances.com/file/linesman/product-image/MST905G2WEF10HI.png",
-    "https://mikaappliances.com/wp-content/uploads/2022/02/MST90PU5GHI_2WFO_open-front_2ndFeb_@1.png",
-    "https://mikaappliances.com/wp-content/uploads/2022/02/MST90PU5GHI_2WFO_open-front-Side_2ndFeb_21.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/MST90PU5GHI_2WFO_open-front_2ndFeb_@1.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MST90PU5GHI_2WFO_open-front-Side_2ndFeb_21.png"
    ],
    "summary": "",
    "highlights": [
@@ -2072,10 +2072,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-kettle-1-7l-plastic-360-cordless-concealed-element-cream-white-HAKEMI035",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MKT1302.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MKT1302.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MKT1302.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MKT1302.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MKT1302.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MKT1302.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -2161,10 +2161,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-kettle-1-7l-plastic-360-cordless-concealed-element-black-with-s-s-trim-HAKEMI034",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MKT1204.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MKT1204.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MKT1204.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MKT1204.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MKT1204.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MKT1204.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -4500,10 +4500,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-kettle-1-7l-plastic-360-cordless-concealed-element-black-with-s-s-trim-HAKEMI036",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MKT1304.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MKT1304.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MKT1304.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MKT1304.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MKT1304.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MKT1304.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -19449,11 +19449,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-built-in-microwave-oven-with-grill-combi-25l-button-control-black-ss-HABMMI001",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/03/MMWDGBB251BXBI.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/03/MMWDGBB251BXBI.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MMWDGBB251BXBI.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MMWDGBB251BXBI.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/03/MMWDGBB251BXBI.png",
-    "https://mikaappliances.com/wp-content/uploads/2022/03/MMWDGBB251BXBI.jpeg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MMWDGBB251BXBI.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MMWDGBB251BXBI.jpeg"
    ],
    "summary": "",
    "highlights": [
@@ -19531,11 +19531,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-built-in-microwave-oven-with-grill-combi-34l-button-control-black-HABMMI003",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/04/MMWDGBB341BBI.jpeg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/04/MMWDGBB341BBI.jpeg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MMWDGBB341BBI.jpeg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MMWDGBB341BBI.jpeg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MMWDGBB341BBI.jpeg",
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MMWDGBB341BBI-1.jpeg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MMWDGBB341BBI.jpeg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MMWDGBB341BBI-1.jpeg"
    ],
    "summary": "",
    "highlights": [
@@ -19720,11 +19720,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-wall-mounted-pyramid-hood-60cm-550-m-h-button-control-black-HACHMI002",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/04/MHP611BB.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/04/MHP611BB.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MHP611BB.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MHP611BB.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MHP611BB.png",
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MHP612BX.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MHP611BB.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MHP612BX.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -19831,11 +19831,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-wall-mounted-pyramid-hood-60cm-550-m-h-button-control-stainless-steel-HACHMI003",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/04/MHP612BX.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/04/MHP612BX.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MHP612BX.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MHP612BX.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MHP612BX.png",
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MHP612BX.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MHP612BX.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MHP612BX.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -19942,11 +19942,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-wall-mounted-pyramid-hood-90cm-850-m-h-button-control-stainless-steel-HACHMI004",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/04/MHP912BX.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/04/MHP912BX.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MHP912BX.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MHP912BX.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MHP912BX.png",
-    "https://mikaappliances.com/wp-content/uploads/2022/04/hood4.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/MHP912BX.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/hood4.png"
    ],
    "summary": "",
    "highlights": [
@@ -20053,10 +20053,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-angled-wall-mounted-hood-60cm-550-m-h-single-louvered-button-control-black-glass-HACHMI005",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/04/MHA641B2GB.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/04/MHA641B2GB.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MHA641B2GB.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MHA641B2GB.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MHA641B2GB.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MHA641B2GB.png",
     "https://media.mikaappliances.com/file/linesman/product-image/60cm Angle Hood_Single Louver.png"
    ],
    "summary": "",
@@ -20295,10 +20295,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-angled-wall-mounted-90cm-hood-1000-m-h-double-louvered-touch-control-black-glass-HACHMI007",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/04/MHA952T3GB.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/04/MHA952T3GB.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MHA952T3GB.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MHA952T3GB.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MHA952T3GB.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MHA952T3GB.png",
     "https://media.mikaappliances.com/file/linesman/product-image/900cm Angle Hood_Double Louver.png"
    ],
    "summary": "",
@@ -20430,11 +20430,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-stand-fan-16-black-silver-HAFAMI046",
-   "image": "https://mikaappliances.com/wp-content/uploads/2023/01/MFS1625BS_Front.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2023/01/MFS1625BS_Front.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MFS1625BS_Front.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MFS1625BS_Front.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2023/01/MFS1625BS_Front.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2023/01/MFS1625BS_Close-up.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MFS1625BS_Front.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MFS1625BS_Close-up.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -20520,11 +20520,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-stand-fan-16-black-silver-HAFAMI047",
-   "image": "https://mikaappliances.com/wp-content/uploads/2023/01/MFS1626BS_Front.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2023/01/MFS1626BS_Front.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MFS1626BS_Front.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MFS1626BS_Front.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2023/01/MFS1626BS_Front.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2023/01/MFS1626BS_Close-up.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MFS1626BS_Front.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MFS1626BS_Close-up.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -20606,10 +20606,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-stand-fan-18-black-silver-HAFAMI048",
-   "image": "https://mikaappliances.com/wp-content/uploads/2023/01/MFS1823BS-1-1.jpeg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2023/01/MFS1823BS-1-1.jpeg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MFS1823BS-1-1.jpeg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MFS1823BS-1-1.jpeg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2023/01/MFS1823BS-1-1.jpeg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MFS1823BS-1-1.jpeg"
    ],
    "summary": "",
    "highlights": [
@@ -20691,10 +20691,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-wall-fan-16-black-grey-HAFAMI050",
-   "image": "https://mikaappliances.com/wp-content/uploads/2023/01/Picture2.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2023/01/Picture2.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/Picture2.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/Picture2.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2023/01/Picture2.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/Picture2.png"
    ],
    "summary": "",
    "highlights": [
@@ -20768,10 +20768,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-wall-fan-16-black-silver-HAFAMI051",
-   "image": "https://mikaappliances.com/wp-content/uploads/2023/01/MFW166BS-scaled.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2023/01/MFW166BS-scaled.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MFW166BS-scaled.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MFW166BS-scaled.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2023/01/MFW166BS-scaled.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MFW166BS-scaled.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -20931,10 +20931,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-cup-holder-magnetic-black-HAMHMI001",
-   "image": "https://mikaappliances.com/wp-content/uploads/2023/01/Cup-Holder-5.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2023/01/Cup-Holder-5.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/Cup-Holder-5.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/Cup-Holder-5.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2023/01/Cup-Holder-5.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/Cup-Holder-5.png"
    ],
    "summary": "",
    "highlights": [
@@ -21029,10 +21029,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-universal-power-guard-avs-15-15-amps-HAPOMI008",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/04/MVP15AVS.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/04/MVP15AVS.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MVP15AVS.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MVP15AVS.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MVP15AVS.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/MVP15AVS.png"
    ],
    "summary": "",
    "highlights": [
@@ -21098,10 +21098,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-power-guard-4-way-extension-strip-with-usb-on-off-switch-13-amps-HAPOMI010",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/04/MVPX13A4W2U.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/04/MVPX13A4W2U.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MVPX13A4W2U.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MVPX13A4W2U.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MVPX13A4W2U.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/MVPX13A4W2U.png"
    ],
    "summary": "",
    "highlights": [
@@ -21266,7 +21266,7 @@
    "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MRDCD211XDM Closed (2).jpg",
    "gallery": [
     "https://media.mikaappliances.com/file/linesman/product-image/MRDCD211XDM Closed (2).jpg",
-    "https://mikaappliances.com/wp-content/uploads/2022/03/MRDCD211XDM-Open-scaled.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MRDCD211XDM-Open-scaled.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -21458,10 +21458,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-salad-maker-200w-stainless-steel-HASLMI001",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/03/MSM141XB.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/03/MSM141XB.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MSM141XB.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MSM141XB.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/03/MSM141XB.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/MSM141XB.png"
    ],
    "summary": "",
    "highlights": [
@@ -21610,7 +21610,7 @@
    "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MGH91502FXW_NEW.png",
    "gallery": [
     "https://media.mikaappliances.com/file/linesman/product-image/MGH91502FXW_NEW.png",
-    "https://mikaappliances.com/wp-content/uploads/2022/04/MGH91502FXW_Side.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MGH91502FXW_Side.png",
     "https://media.mikaappliances.com/file/linesman/product-image/90-cm-Built-in-Hob.png"
    ],
    "summary": "",
@@ -21801,10 +21801,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-lpg-gas-pipe-2-metres-with-2-ss-clips-HAGPMI001",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/Gas-pipe.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/Gas-pipe.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/Gas-pipe.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/Gas-pipe.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/Gas-pipe.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/Gas-pipe.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -22001,12 +22001,12 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-nano-ionic-steamer-HAFSMI001",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MFST1101WB.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MFST1101WB.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MFST1101WB.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MFST1101WB.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MFST1101WB.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MFST1101WBfron.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MFST1101WB-side.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MFST1101WB.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MFST1101WBfron.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MFST1101WB-side.jpg"
    ],
    "summary": "Click here to watch video of the Nano Ionic Steamer in action!",
    "highlights": [
@@ -22750,11 +22750,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-hand-mixer-with-organizer-280w-5-speed-with-turbo-dough-hook-black-ss-HAHMMI001",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MMH101BS.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MMH101BS.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MMH101BS.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MMH101BS.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMH101BS.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMH101BS-back.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MMH101BS.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MMH101BS-back.jpg"
    ],
    "summary": "Free Extra Accessories Included:",
    "highlights": [
@@ -22824,11 +22824,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-hand-mixer-300w-5-speed-with-turbo-dough-hook-white-ss-HAHMMI002",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MMH102WS.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MMH102WS.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MMH102WS.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MMH102WS.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMH102WS.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMH102WS-co.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MMH102WS.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MMH102WS-co.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -22902,12 +22902,12 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-stand-hand-mixer-with-bowl-500w-4l-5-speed-with-turbo-3d-mixing-HAHMMI003",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MMHS201WS.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MMHS201WS.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MMHS201WS.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MMHS201WS.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMHS201WS.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMHS201WS-3d.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMHS201WS-open.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MMHS201WS.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MMHS201WS-3d.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MMHS201WS-open.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -23005,10 +23005,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-ceramic-heater-1000w-1500w-silver-HAHTMI002",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MH201.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MH201.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MH201.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MH201.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MH201.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MH201.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -23090,10 +23090,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-quartz-heater-2000w-HAHTMI006",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MH302.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MH302.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MH302.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MH302.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MH302.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MH302.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -23305,10 +23305,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-juicer-4-in-1-600w-stainless-steel-HAJCMI003",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/03/MJR412X.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/03/MJR412X.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MJR412X.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MJR412X.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/03/MJR412X.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/MJR412X.png"
    ],
    "summary": "Click here to watch a video of the juicer in action !",
    "highlights": [
@@ -23394,10 +23394,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-juicer-4-in-1-500w-white-HAJCMI004",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/03/MJR411W.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/03/MJR411W.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MJR411W.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MJR411W.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/03/MJR411W.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/MJR411W.png"
    ],
    "summary": "",
    "highlights": [
@@ -23483,11 +23483,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-citrus-juicer-plastic-handle-press-100w-stainless-steel-HAJCMI006",
-   "image": "https://mikaappliances.com/wp-content/uploads/2022/03/MJC101X_Closed.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2022/03/MJC101X_Closed.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MJC101X_Closed.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MJC101X_Closed.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2022/03/MJC101X_Closed.png",
-    "https://mikaappliances.com/wp-content/uploads/2022/03/MJC101X_Open.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/MJC101X_Closed.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MJC101X_Open.png"
    ],
    "summary": "",
    "highlights": [
@@ -23553,10 +23553,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-microwave-oven-20l-manual-solo-white-HAMIMI006",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MMWMSKH2011W.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MMWMSKH2011W.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MMWMSKH2011W.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MMWMSKH2011W.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMWMSKH2011W.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MMWMSKH2011W.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -23647,10 +23647,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-microwave-oven-20l-manual-solo-silver-HAMIMI009",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MMWMSKH2013S.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MMWMSKH2013S.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MMWMSKH2013S.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MMWMSKH2013S.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMWMSKH2013S.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MMWMSKH2013S.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -23835,11 +23835,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-microwave-oven-20l-digital-with-grill-combi-silver-HAMIMI015",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MMWDGPB2074MR.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MMWDGPB2074MR.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MMWDGPB2074MR.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MMWDGPB2074MR.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMWDGPB2074MR.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMWDGPB2074MR-open.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MMWDGPB2074MR.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MMWDGPB2074MR-open.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -23954,10 +23954,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-microwave-oven-20l-digital-with-grill-combi-mirror-black-HAMIMI024",
-   "image": "https://mikaappliances.com/wp-content/uploads/2023/06/MMWDGPB2075BM.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2023/06/MMWDGPB2075BM.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MMWDGPB2075BM.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MMWDGPB2075BM.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2023/06/MMWDGPB2075BM.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MMWDGPB2075BM.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -24056,10 +24056,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-nano-steamer-aromatherapy-cotton-pads-HANAMI002",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/Cotton-Pad.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/Cotton-Pad.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/Cotton-Pad.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/Cotton-Pad.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/Cotton-Pad.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/Cotton-Pad.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -24105,10 +24105,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-nutriblast-1000w-black-grey-HANBMI001",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MNB1001.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MNB1001.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MNB1001.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MNB1001.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MNB1001.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MNB1001.jpg"
    ],
    "summary": "Click here to watch video of the NutriBlast in action !",
    "highlights": [
@@ -24194,10 +24194,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-smart-pressure-cooker-6l-ss-HAPCMI001",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MPC1106.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MPC1106.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MPC1106.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MPC1106.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MPC1106.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MPC1106.jpg",
     "https://media.mikaappliances.com/file/linesman/product-image/HAE00052-368.jfif"
    ],
    "summary": "Click here to watch video of the smart pressure cooker in action!",
@@ -24751,11 +24751,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-stand-mixer-with-bowl-1000w-5l-8-speed-with-dough-hook-whisk-HASMMI001",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MMS301WG.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MMS301WG.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MMS301WG.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MMS301WG.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMS301WG.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MMS301WG-c.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MMS301WG.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MMS301WG-c.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -24845,7 +24845,7 @@
    "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MST614GWE10HI.png",
    "gallery": [
     "https://media.mikaappliances.com/file/linesman/product-image/MST614GWE10HI.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MST41oven.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/MST41oven.png"
    ],
    "summary": "",
    "highlights": [
@@ -24983,10 +24983,10 @@
    "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MST6131WE10HI.png",
    "gallery": [
     "https://media.mikaappliances.com/file/linesman/product-image/MST6131WE10HI.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MST31_Panel.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MST31_Oven.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MST31_Frontopen.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MST61131HIWOK_HOB.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MST31_Panel.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MST31_Oven.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MST31_Frontopen.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MST61131HIWOK_HOB.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -25141,12 +25141,12 @@
    "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MST9041WEF10HI.png",
    "gallery": [
     "https://media.mikaappliances.com/file/linesman/product-image/MST9041WEF10HI.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MST90PU41HIFOW_Hob.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MST90PU41HIFOW_side-Closed.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MST90PU41HIFOW_Frnt-Open.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MST90PU41HIFOW_side-Open.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MST90PU41HIFOW_Oven.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MST90PU41HIFOW_Bttm.png"
+    "https://media.mikaappliances.com/file/linesman/product-image/MST90PU41HIFOW_Hob.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MST90PU41HIFOW_side-Closed.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MST90PU41HIFOW_Frnt-Open.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MST90PU41HIFOW_side-Open.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MST90PU41HIFOW_Oven.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MST90PU41HIFOW_Bttm.png"
    ],
    "summary": "",
    "highlights": [
@@ -25413,10 +25413,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-toaster-2-slice-black-with-stainless-steel-trim-HATOMI008",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2204.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2204.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MTS2204.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MTS2204.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2204.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MTS2204.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -25498,10 +25498,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-toaster-2-slice-brush-stainless-steel-black-HATOMI009",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2205.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2205.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MTS2205.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MTS2205.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2205.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MTS2205.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -25583,10 +25583,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-toaster-2-slice-black-with-chrome-d-cor-HATOMI010",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2304.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2304.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MTS2304.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MTS2304.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2304.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MTS2304.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -25668,10 +25668,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-toaster-2-slice-brush-stainless-steel-black-body-HATOMI011",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2305.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2305.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MTS2305.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MTS2305.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MTS2305.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MTS2305.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -25753,10 +25753,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-toaster-4-slice-brush-stainless-steel-black-body-HATOMI013",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MTS4305.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MTS4305.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MTS4305.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MTS4305.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MTS4305.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MTS4305.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -25854,10 +25854,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-water-dispenser-table-top-hot-normal-electric-cooling-3-taps-silver-black-HAWAMI015",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MWD1501.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MWD1501.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MWD1501.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MWD1501.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWD1501.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MWD1501.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -26125,7 +26125,7 @@
    "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MWD2702dsgr1.jpg",
    "gallery": [
     "https://media.mikaappliances.com/file/linesman/product-image/MWD2702dsgr1.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWD2702-open.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MWD2702-open.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -26223,12 +26223,12 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-water-dispenser-floor-standing-bottom-load-black-and-silver-HAWAMI030",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MWD2802-front.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MWD2802-front.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MWD2802-front.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MWD2802-front.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWD2802-front.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MWD2802-front.jpg",
     "https://media.mikaappliances.com/file/linesman/product-image/MWD2802sbl-.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWD2802-open.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MWD2802-open.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -26334,12 +26334,12 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-water-dispenser-floor-standing-bottom-load-stainless-steel-black-HAWAMI031",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MWD2801-front.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MWD2801-front.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MWD2801-front.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MWD2801-front.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWD2801-front.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWD2801-side.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWD2801-open.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MWD2801-front.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MWD2801-side.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MWD2801-open.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -26441,10 +26441,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-wine-chiller-43-bottles-oak-shelves-black-HAWCMI001",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MWC43.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MWC43.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MWC43.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MWC43.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWC43.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MWC43.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -26547,10 +26547,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-wine-chiller-72-bottles-oak-shelves-black-HAWIMI002",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MWC72.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MWC72.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MWC72.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MWC72.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWC72.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MWC72.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -26653,11 +26653,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-washing-machine-6kg-semi-auto-single-tub-white-grey-HAWMMI005",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MWSTS2106.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MWSTS2106.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MWSTS2106.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MWSTS2106.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWSTS2106.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWSTS2106-back.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MWSTS2106.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MWSTS2106-back.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -26747,11 +26747,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-washing-machine-7kg-semi-auto-twin-tub-white-grey-HAWMMI007",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MWSTT2207.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MWSTT2207.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MWSTT2207.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MWSTT2207.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWSTT2207.jpg",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MWSTT2207-side.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MWSTT2207.jpg",
+    "https://media.mikaappliances.com/file/linesman/product-image/MWSTT2207-side.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -27601,10 +27601,10 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-dry-iron-ceramic-soleplate-1000w-1200w-black-grey-HAIRMI006",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MDIR562.jpg",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MDIR562.jpg",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MDIR562.jpg",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MDIR562.jpg",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MDIR562.jpg"
+    "https://media.mikaappliances.com/file/linesman/product-image/MDIR562.jpg"
    ],
    "summary": "",
    "highlights": [
@@ -30498,11 +30498,11 @@
    "currency": "KES",
    "currency_prefix": "KSh ",
    "url": "https://mikaappliances.com/product/mika-fridge-single-door-defrost-150l-line-silver-dark-HAREMI074",
-   "image": "https://mikaappliances.com/wp-content/uploads/2021/10/MRDCS170LSD_Front.png",
-   "thumbnail": "https://mikaappliances.com/wp-content/uploads/2021/10/MRDCS170LSD_Front.png",
+   "image": "https://media.mikaappliances.com/file/linesman/product-image/MRDCS170LSD_Front.png",
+   "thumbnail": "https://media.mikaappliances.com/file/linesman/product-image/MRDCS170LSD_Front.png",
    "gallery": [
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MRDCS170LSD_Front.png",
-    "https://mikaappliances.com/wp-content/uploads/2021/10/MRDCS170LSD_Side.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MRDCS170LSD_Front.png",
+    "https://media.mikaappliances.com/file/linesman/product-image/MRDCS170LSD_Side.png",
     "https://media.mikaappliances.com/file/linesman/product-image/MRDCS170LSD_Open.jpeg"
    ],
    "summary": "",

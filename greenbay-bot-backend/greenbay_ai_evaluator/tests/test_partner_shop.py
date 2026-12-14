@@ -161,3 +161,14 @@ def test_mika_quick_update_moves_only_price_and_stock(monkeypatch):
     assert out["scraped_at"] == data["scraped_at"] and out["stock_checked_at"]
     live["lda"] = []  # a product gone from the listing: a full read is needed
     assert m.quick_update(data) is None
+
+
+def test_mika_old_upload_links_move_to_the_media_host():
+    from greenbay_ai_evaluator.partners.shop import scrape_mika as m
+
+    assert m._image_url("https://mikaappliances.com/wp-content/uploads/2021/10/MTS4305.jpg") == \
+        "https://media.mikaappliances.com/file/linesman/product-image/MTS4305.jpg"
+    keep = "https://media.mikaappliances.com/file/linesman/product-image/MCF300SG.png"
+    assert m._image_url(keep) == keep
+    p = m._product(_mika_raw(images=[{"src": "https://mikaappliances.com/wp-content/uploads/2021/10/X1.jpg"}]))
+    assert p["image"].startswith(m.MEDIA) and p["_moved_images"] == [p["image"]]
